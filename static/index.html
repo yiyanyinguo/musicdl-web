@@ -10,7 +10,7 @@
   <title>音乐</title>
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
   <link rel="manifest" href="/static/manifest.webmanifest" />
-  <link rel="stylesheet" href="/static/style.css?v=17" />
+  <link rel="stylesheet" href="/static/style.css?v=21" />
 </head>
 <body>
   <div class="app" id="app">
@@ -40,6 +40,12 @@
     </header>
 
     <section class="page page-search" data-page="search">
+      <div class="install-card" id="install-card" hidden>
+        <button type="button" class="install-close" id="btn-install-close" aria-label="关闭">✕</button>
+        <div class="install-title">把「音乐」装到主屏幕</div>
+        <p class="install-text" id="install-text-ios" hidden>点浏览器底部的<strong>分享</strong>按钮，再选<strong>「添加到主屏幕」</strong>，桌面上就会多一个音乐图标，收藏的歌也会存在里面。</p>
+        <button type="button" class="install-btn" id="btn-install-app" hidden>安装到主屏幕</button>
+      </div>
       <section class="music-home" id="music-home">
         <div class="home-welcome"><div><span class="home-kicker">GOOD MUSIC, GOOD MOOD</span><h2>今天，想听什么？</h2><p>从熟悉的风格开始，发现下一首喜欢的歌。</p></div><div class="home-orbit" aria-hidden="true"><span>♫</span></div></div>
         <section class="daily-pick">
@@ -334,6 +340,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="/static/app.js?v=20"></script>
+  <script src="/static/app.js?v=21"></script>
 </body>
 </html>

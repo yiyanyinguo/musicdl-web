@@ -490,3 +490,9 @@ body.has-now { padding-bottom: calc(var(--now-h) + var(--tab-h) + var(--safe-b) 
 .lrc-line{padding:7px 2px;font-size:1.04rem;font-weight:600;line-height:1.55;color:#ffffff6b;cursor:pointer;transform-origin:left center;transition:color .35s,transform .35s,font-size .35s}
 .lrc-line.on{color:#fff;font-weight:800;transform:scale(1.07)}
 .lrc-empty{padding:40px 0;text-align:center;color:var(--muted)}
+.install-card{position:relative;margin:2px 0 16px;padding:16px 40px 16px 16px;border-radius:14px;background:linear-gradient(135deg,#1db95426,#1db9540d);border:1px solid #1db95445}
+.install-title{font-weight:800;font-size:.98rem;margin-bottom:6px}
+.install-text{margin:0;color:var(--muted);font-size:.84rem;line-height:1.55}
+.install-text strong{color:var(--text)}
+.install-btn{margin-top:10px;padding:9px 18px;border:none;border-radius:999px;background:var(--accent);color:#fff;font-weight:700;font-size:.86rem;cursor:pointer}
+.install-close{position:absolute;top:8px;right:8px;width:30px;height:30px;border:none;border-radius:50%;background:transparent;color:var(--muted);font-size:.85rem;cursor:pointer}

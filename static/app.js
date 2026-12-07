@@ -1757,6 +1757,42 @@
       .catch(() => {});
   }
 
+  /* ---------- 添加到主屏幕引导 ---------- */
+  let deferredInstallPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    setupInstallCard();
+  });
+  window.addEventListener("appinstalled", () => {
+    const card = $("#install-card");
+    if (card) card.hidden = true;
+    try { localStorage.setItem("musicdl_install_dismissed", "1"); } catch (_) {}
+  });
+  function setupInstallCard() {
+    const card = $("#install-card");
+    if (!card) return;
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    if (standalone) { card.hidden = true; return; }
+    let dismissed = false;
+    try { dismissed = !!localStorage.getItem("musicdl_install_dismissed"); } catch (_) {}
+    if (dismissed) { card.hidden = true; return; }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent || "");
+    const iosText = $("#install-text-ios");
+    const installBtn = $("#btn-install-app");
+    if (deferredInstallPrompt) {
+      if (iosText) iosText.hidden = true;
+      if (installBtn) installBtn.hidden = false;
+      card.hidden = false;
+    } else if (ios) {
+      if (iosText) iosText.hidden = false;
+      if (installBtn) installBtn.hidden = true;
+      card.hidden = false;
+    } else {
+      card.hidden = true;
+    }
+  }
+
   function updateFavButton() {
     const t = state.queue[state.queueIndex];
     const on = t && isFav(t);
@@ -2049,8 +2085,20 @@
   bindSeek(els.progressTrack);
   bindSeek(els.progressTrackBig);
   preloadCache();
+  setupInstallCard();
   $("#sheet-tab-player").addEventListener("click", () => setSheetView("player"));
   $("#sheet-tab-lyrics").addEventListener("click", () => setSheetView("lyrics"));
+  $("#btn-install-close").addEventListener("click", () => {
+    $("#install-card").hidden = true;
+    try { localStorage.setItem("musicdl_install_dismissed", "1"); } catch (_) {}
+  });
+  $("#btn-install-app").addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    try { await deferredInstallPrompt.userChoice; } catch (_) {}
+    deferredInstallPrompt = null;
+    $("#install-card").hidden = true;
+  });
   updateModeUI();
 
   els.form.addEventListener("submit", (e) => {
