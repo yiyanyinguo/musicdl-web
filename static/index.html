@@ -10,7 +10,7 @@
   <title>音乐</title>
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
   <link rel="manifest" href="/static/manifest.webmanifest" />
-  <link rel="stylesheet" href="/static/style.css?v=11" />
+  <link rel="stylesheet" href="/static/style.css?v=12" />
 </head>
 <body>
   <div class="app" id="app">
@@ -32,6 +32,11 @@
         <input id="q" type="search" placeholder="想听什么？" enterkeyhint="search" autocomplete="off" />
         <button type="submit" class="search-go" id="btn-search">搜索</button>
       </form>
+      <div id="room-presence" class="room-presence" hidden aria-live="polite" aria-label="一起听状态">
+        <div class="room-member host"><span class="room-avatar host" id="room-avatar-host">♪</span><span class="room-person-name" id="room-name-host">房主</span><span class="room-bubble host" id="room-bubble-host">等待连接</span></div>
+        <span class="room-avatar-link" aria-hidden="true">·</span>
+        <div class="room-member guest"><span class="room-avatar guest" id="room-avatar-guest">♫</span><span class="room-person-name" id="room-name-guest">好友</span><span class="room-bubble guest" id="room-bubble-guest">等待好友加入</span></div>
+      </div>
     </header>
 
     <section class="page page-search" data-page="search">
@@ -79,10 +84,10 @@
         <label class="mine-avatar-wrap" for="mine-avatar-input" title="点击更换头像">
           <img id="mine-avatar" alt="我的头像" hidden />
           <span id="mine-avatar-placeholder" class="mine-avatar-placeholder">♪</span>
-          <span class="mine-avatar-edit">＋</span>
+          
         </label>
         <input id="mine-avatar-input" type="file" accept="image/*" hidden />
-        <div class="mine-profile-copy"><span class="home-kicker">YOUR MUSIC SPACE</span><h2>我的音乐</h2><p>收藏和自建歌单都在这里</p></div>
+        <div class="mine-profile-copy"><span class="home-kicker">PROFILE</span><label class="mine-nickname-label" for="mine-nickname">昵称</label><input id="mine-nickname" class="mine-nickname" type="text" maxlength="24" placeholder="输入你的昵称" autocomplete="nickname" aria-label="修改昵称" /></div>
       </section>
       <section class="mine-library">
         <button type="button" class="mine-collection" id="mine-favorites">
@@ -90,6 +95,20 @@
         </button>
         <div class="mine-section-head"><div><span class="home-kicker">YOUR PLAYLISTS</span><h3>我的歌单</h3></div><button type="button" class="mine-create" id="mine-create-playlist">＋ 新建</button></div>
         <div id="mine-playlist-grid" class="mine-playlist-grid"></div>
+      </section>
+    </section>
+
+    <section class="page page-room" data-page="room" hidden>
+      <section class="room-page-hero"><span class="home-kicker">LISTEN TOGETHER</span><h2>一起听</h2><p>和朋友加入同一个房间，同步听歌。</p></section>
+      <section id="room-controls" class="room-page-card" hidden>
+        <span class="home-kicker">ROOM CODE</span><div class="room-code-large" id="room-code-display"></div>
+        <p id="room-status" class="muted">正在连接…</p>
+        <button type="button" id="btn-room-leave" class="chip-btn">退出房间</button>
+      </section>
+      <section id="room-entry" class="room-page-card">
+        <button type="button" id="btn-room-create" class="sp-playall room-create-btn">创建听歌房</button>
+        <div class="room-join-row"><input id="room-code-input" maxlength="8" placeholder="输入 8 位房间码" autocomplete="off" /><button type="button" id="btn-room-join" class="chip-btn">加入房间</button></div>
+        <p class="muted small">把房间码分享给好友，加入后即可一起听歌。</p>
       </section>
     </section>
 
@@ -132,17 +151,6 @@
     </section>
   </div>
 
-  <div id="room-presence" class="room-presence" hidden aria-live="polite" aria-label="一起听状态">
-    <div class="room-presence-avatars">
-      <div class="room-person"><span class="room-avatar host" id="room-avatar-host">♪</span><span class="room-person-name">房主</span></div>
-      <div class="room-avatar-link" aria-hidden="true"></div>
-      <div class="room-person"><span class="room-avatar guest" id="room-avatar-guest">♫</span><span class="room-person-name">好友</span></div>
-    </div>
-    <div class="room-bubbles">
-      <div class="room-bubble" id="room-bubble-host">正在连接…</div>
-      <div class="room-bubble" id="room-bubble-guest">等待好友加入</div>
-    </div>
-  </div>
 
   <!-- Spotify-style mini player: cover | meta | prev | ONE play/pause | next -->
   <footer class="now-bar" id="now-bar" hidden>
@@ -187,25 +195,11 @@
       <span class="tab-avatar" id="tab-avatar">♪</span>
       <span>我的</span>
     </button>
-    <button type="button" class="tab tab-room" id="btn-room-bottom" aria-label="一起听">
+    <button type="button" class="tab tab-room" data-tab="room" aria-label="一起听">
       <span class="tab-room-icon">♫</span>
       <span>一起听</span>
     </button>
   </nav>
-
-  <dialog id="room-dialog" class="room-dialog">
-    <div class="room-dialog-head"><h2>双人一起听</h2><button type="button" id="btn-room-close" class="text-btn">关闭</button></div>
-    <div id="room-controls">
-      <p>房间码：<strong id="room-code-display"></strong></p>
-      <p id="room-status" class="muted">正在连接…</p>
-      <button type="button" id="btn-room-leave" class="chip-btn">退出房间</button>
-    </div>
-    <div id="room-entry">
-      <button type="button" id="btn-room-create" class="sp-playall">创建听歌房</button>
-      <div class="room-join-row"><input id="room-code-input" maxlength="8" placeholder="输入 8 位房间码" autocomplete="off" /><button type="button" id="btn-room-join" class="chip-btn">加入</button></div>
-      <p class="muted small">分享房间码给另一位；只有两人都加载完成后才开始播放。</p>
-    </div>
-  </dialog>
 
   <div class="player-sheet" id="player-sheet" hidden>
     <div class="sheet-bg" id="sheet-bg"></div>
@@ -308,6 +302,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="/static/app.js?v=11"></script>
+  <script src="/static/app.js?v=12"></script>
 </body>
 </html>
