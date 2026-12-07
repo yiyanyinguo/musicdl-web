@@ -442,17 +442,19 @@
     $$(".page").forEach((p) => {
       p.hidden = p.dataset.page !== name;
     });
-    $$(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name || ((name === "fav" || name === "playlists" || name === "playlist-detail") && t.dataset.tab === "mine") || (name === "mood" && t.dataset.tab === "search")));
+    $$(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name || ((name === "fav" || name === "playlists" || name === "playlist-detail") && t.dataset.tab === "mine") || ((name === "mood" || name === "results") && t.dataset.tab === "search")));
     const titles = {
       search: "发现",
       fav: "我喜欢的",
       playlists: "我的歌单",
       "playlist-detail": opts.title || "歌单",
       mood: opts.title || "心情歌单",
+      results: "搜索结果",
       mine: "我的",
       room: "一起听",
     };
     els.pageTitle.textContent = titles[name] || "音乐";
+    if (name === "results") renderRecentSearches();
     if (name === "fav") renderFavPage();
     if (name === "mine") renderMinePage();
     if (name === "playlists") renderPlaylistsPage();
@@ -588,6 +590,39 @@
   function sourceLabel(id) {
     const s = state.sources.find((x) => x.id === id);
     return s ? s.label : id;
+  }
+
+  const LS_RECENT = "musicdl_recent_v1";
+  function loadRecent() {
+    try { return JSON.parse(localStorage.getItem(LS_RECENT) || "[]"); } catch (_) { return []; }
+  }
+  function recordRecent(q) {
+    const list = loadRecent().filter((x) => x !== q);
+    list.unshift(q);
+    try { localStorage.setItem(LS_RECENT, JSON.stringify(list.slice(0, 10))); } catch (_) {}
+    renderRecentSearches();
+  }
+  function renderRecentSearches() {
+    const box = $("#recent-searches");
+    const chips = $("#recent-chips");
+    if (!box || !chips) return;
+    const list = loadRecent();
+    box.hidden = !list.length;
+    chips.innerHTML = "";
+    for (const term of list) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "recent-chip";
+      b.textContent = term;
+      b.addEventListener("click", () => runSearch(term));
+      chips.appendChild(b);
+    }
+  }
+  function runSearch(q) {
+    els.q.value = q;
+    recordRecent(q);
+    showPage("results");
+    search(q);
   }
 
   function search(q, opts = {}) {
@@ -1551,6 +1586,8 @@
   $("#btn-daily").addEventListener("click", buildDailyMix);
   $$(".mood-card").forEach((card) => card.addEventListener("click", () => openMoodPage(card.dataset.mood)));
   $("#btn-back-mood").addEventListener("click", () => showPage("search"));
+  $("#btn-back-results").addEventListener("click", () => showPage("search"));
+  $("#btn-clear-recent").addEventListener("click", () => { try { localStorage.removeItem(LS_RECENT); } catch (_) {} renderRecentSearches(); });
   $("#btn-play-all-mood").addEventListener("click", () => {
     if (!state.moodTracks.length) return toast("歌单还是空的");
     playFromList(sortByQuality(state.moodTracks), 0);
@@ -1577,8 +1614,7 @@
       els.q.focus();
       return;
     }
-    showPage("search");
-    search(q);
+    runSearch(q);
   });
 
   $$(".tab").forEach((tab) => {

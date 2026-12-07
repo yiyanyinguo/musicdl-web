@@ -10,7 +10,7 @@
   <title>音乐</title>
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
   <link rel="manifest" href="/static/manifest.webmanifest" />
-  <link rel="stylesheet" href="/static/style.css?v=15" />
+  <link rel="stylesheet" href="/static/style.css?v=16" />
 </head>
 <body>
   <div class="app" id="app">
@@ -59,6 +59,14 @@
         </section>
         <section class="daily-results" id="daily-results" hidden><div class="daily-results-head"><div><span class="home-kicker">MIX FOR YOU</span><h3 id="daily-title">今日歌单</h3></div><span id="daily-count" class="muted small"></span></div><div id="daily-list" class="track-list"></div></section>
       </section>
+    </section>
+
+    <section class="page page-results" data-page="results" hidden>
+      <div class="detail-head"><button type="button" class="text-btn" id="btn-back-results">← 发现</button></div>
+      <div class="recent-searches" id="recent-searches" hidden>
+        <div class="recent-head"><div><span class="home-kicker">RECENT</span><h3>最近搜索</h3></div><button type="button" class="text-btn" id="btn-clear-recent">清空</button></div>
+        <div class="recent-chips" id="recent-chips"></div>
+      </div>
       <div class="meta-bar" id="meta-bar" hidden>
         <span id="meta-text"></span>
         <div class="source-chips" id="source-chips"></div>
@@ -315,6 +323,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="/static/app.js?v=15"></script>
+  <script src="/static/app.js?v=16"></script>
 </body>
 </html>
