@@ -808,16 +808,18 @@ def _room_error(err: RoomError):
 
 @app.route("/api/rooms", methods=["POST"])
 def api_room_create():
+    data = request.get_json(force=True, silent=True) or {}
     try:
-        return jsonify(SYNC_ROOMS.create()), 201
+        return jsonify(SYNC_ROOMS.create(data.get("profile"))), 201
     except RoomError as err:
         return _room_error(err)
 
 
 @app.route("/api/rooms/<code>/join", methods=["POST"])
 def api_room_join(code):
+    data = request.get_json(force=True, silent=True) or {}
     try:
-        return jsonify(SYNC_ROOMS.join(code)), 200
+        return jsonify(SYNC_ROOMS.join(code, data.get("profile"))), 200
     except RoomError as err:
         return _room_error(err)
 
@@ -826,6 +828,15 @@ def api_room_join(code):
 def api_room_state(code):
     try:
         return jsonify(SYNC_ROOMS.state(code, _room_token()))
+    except RoomError as err:
+        return _room_error(err)
+
+
+@app.route("/api/rooms/<code>/profile", methods=["PATCH"])
+def api_room_profile(code):
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        return jsonify(SYNC_ROOMS.update_profile(code, _room_token(), data.get("profile")))
     except RoomError as err:
         return _room_error(err)
 
