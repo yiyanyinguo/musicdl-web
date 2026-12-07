@@ -19,6 +19,7 @@ import requests
 from flask import Flask, Response, jsonify, request, send_from_directory, stream_with_context
 
 from musicdl import musicdl
+from sync_rooms import RoomError, SyncRooms
 
 # ---------------------------------------------------------------------------
 # 路径与配置
@@ -117,6 +118,7 @@ class ClientManager:
 
 
 MANAGER = ClientManager()
+SYNC_ROOMS = SyncRooms()
 
 
 class _SnapSong:
@@ -791,6 +793,102 @@ def api_library():
         return jsonify({"ok": True, "updated": payload["updated"]})
     except Exception as err:
         return jsonify({"error": str(err)}), 500
+
+
+# ---------------------------------------------------------------------------
+# Two-person synchronized listening rooms
+# ---------------------------------------------------------------------------
+def _room_token() -> str:
+    return (request.headers.get("X-Room-Token") or "").strip()
+
+
+def _room_error(err: RoomError):
+    return jsonify({"error": str(err)}), err.status
+
+
+@app.route("/api/rooms", methods=["POST"])
+def api_room_create():
+    try:
+        return jsonify(SYNC_ROOMS.create()), 201
+    except RoomError as err:
+        return _room_error(err)
+
+
+@app.route("/api/rooms/<code>/join", methods=["POST"])
+def api_room_join(code):
+    try:
+        return jsonify(SYNC_ROOMS.join(code)), 200
+    except RoomError as err:
+        return _room_error(err)
+
+
+@app.route("/api/rooms/<code>", methods=["GET"])
+def api_room_state(code):
+    try:
+        return jsonify(SYNC_ROOMS.state(code, _room_token()))
+    except RoomError as err:
+        return _room_error(err)
+
+
+@app.route("/api/rooms/<code>/track", methods=["POST"])
+def api_room_track(code):
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        result = SYNC_ROOMS.select_track(
+            code, _room_token(), data.get("track"), manual=bool(data.get("manual", False)),
+            queue=data.get("queue"), queue_index=data.get("queue_index", 0)
+        )
+        return jsonify(result)
+    except RoomError as err:
+        return _room_error(err)
+
+
+@app.route("/api/rooms/<code>/ready", methods=["POST"])
+def api_room_ready(code):
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        return jsonify(SYNC_ROOMS.ready(
+            code, _room_token(), data.get("revision"), bool(data.get("loaded", True))
+        ))
+    except RoomError as err:
+        return _room_error(err)
+
+
+@app.route("/api/rooms/<code>/ended", methods=["POST"])
+def api_room_ended(code):
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        return jsonify(SYNC_ROOMS.ended(code, _room_token(), data.get("revision")))
+    except RoomError as err:
+        return _room_error(err)
+
+
+@app.route("/api/rooms/<code>/pause", methods=["POST"])
+def api_room_pause(code):
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        return jsonify(SYNC_ROOMS.pause(code, _room_token(), data.get("position", 0)))
+    except RoomError as err:
+        return _room_error(err)
+
+
+@app.route("/api/rooms/<code>/resume-ready", methods=["POST"])
+def api_room_resume_ready(code):
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        return jsonify(SYNC_ROOMS.resume_ready(
+            code, _room_token(), data.get("revision"), data.get("position", 0)
+        ))
+    except RoomError as err:
+        return _room_error(err)
+
+
+@app.route("/api/rooms/<code>/leave", methods=["POST"])
+def api_room_leave(code):
+    try:
+        return jsonify(SYNC_ROOMS.leave(code, _room_token()))
+    except RoomError as err:
+        return _room_error(err)
 
 
 @app.route("/api/health")
