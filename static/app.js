@@ -34,6 +34,7 @@
     homeMood: "",
     moodTracks: [],
     moodActive: "",
+    moodLoading: false,
     taste: loadTaste(),
     mineView: "overview",
     profile: loadProfile(),
@@ -141,20 +142,36 @@
     const tracks = state.moodTracks.slice(0, 50);
     const count = $("#mood-count");
     if (count) count.textContent = tracks.length ? `${tracks.length} 首` : "";
-    const emptyMsg = state.searching ? "正在搜索，歌曲会陆续出现…" : "还没有搜到歌曲，换个心情试试";
+    const emptyMsg = state.searching || state.moodLoading ? "正在搜索，歌曲会陆续出现…" : "还没有搜到歌曲，换个心情试试";
     renderTrackList(box, tracks, emptyMsg);
   }
-  function openMoodPage(mood) {
+  async function openMoodPage(mood) {
     const item = MOODS[mood];
     if (!item) return;
     state.taste[mood] = (state.taste[mood] || 0) + 1;
     saveTaste();
     state.moodActive = mood;
+    state.moodLoading = true;
     state.moodTracks = [];
     $("#mood-title").textContent = item.label;
     $("#mood-subtitle").textContent = item.hint || "";
     showPage("mood", { title: item.label });
-    search(item.query, { moodPage: true, mood, seen: new Set() });
+    renderMoodTracks();
+    // 先拿服务端预热好的歌单秒开，点进去就能听
+    try {
+      const res = await fetch(`/api/moods/${encodeURIComponent(mood)}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (state.moodActive === mood && Array.isArray(data.tracks) && data.tracks.length) {
+          state.moodTracks = data.tracks.slice(0, 50);
+          renderMoodTracks();
+        }
+      }
+    } catch (_) {}
+    if (state.moodActive !== mood) return;
+    // 再在后台实时搜索，把没见过的新歌陆续补进来
+    const seen = new Set(state.moodTracks.map((t) => `${(t.song_name || "").toLocaleLowerCase()}|${(t.singers || "").toLocaleLowerCase()}`));
+    search(item.query, { moodPage: true, mood, seen });
     renderMoodTracks();
   }
   async function buildDailyMix() {
@@ -629,6 +646,7 @@
         if (!opts.seen || !opts.seen.has(key)) {
           if (opts.seen) opts.seen.add(key);
           if (opts.moodPage) {
+            if (opts.mood !== state.moodActive) return;
             if (state.moodTracks.length < 50) state.moodTracks.push(t);
             renderMoodTracks();
           } else {
@@ -663,7 +681,10 @@
       }
       const list = sortByQuality([...state.searchTracks.values()]);
       if (opts.moodPage) {
-        state.moodTracks = sortByQuality(state.moodTracks).slice(0, 50);
+        if (opts.mood === state.moodActive) {
+          state.moodLoading = false;
+          state.moodTracks = sortByQuality(state.moodTracks).slice(0, 50);
+        }
         renderMoodTracks();
       }
       else if (!opts.home) renderTrackList(els.searchResults, list, "没有找到结果，换个关键词或音源试试");
@@ -684,6 +705,7 @@
       els.metaText.textContent = "连接中断，已显示收到的结果";
       const list = sortByQuality([...state.searchTracks.values()]);
       if (opts.moodPage) {
+        if (opts.mood === state.moodActive) state.moodLoading = false;
         renderMoodTracks();
         return;
       }

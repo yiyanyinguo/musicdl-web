@@ -595,6 +595,97 @@ def api_search():
     )
 
 
+# ---------------------------------------------------------------------------
+# 心情歌单预热缓存：服务启动后在后台逐个搜索每个心情，把结果（连同可播放的
+# token）缓存起来；前端打开心情页时先拿缓存秒开，再在后台发起实时搜索补新歌。
+# ---------------------------------------------------------------------------
+MOOD_QUERIES = {
+    "emo": ["emo 情绪歌曲", "emo songs sad"],
+    "game": ["游戏BGM 游戏背景音乐", "video game music soundtrack"],
+    "calm": ["轻音乐 纯音乐", "relaxing piano instrumental"],
+    "noise": ["白噪音 雨声 海浪", "rain sounds white noise"],
+    "focus": ["学习专注音乐", "study focus music"],
+    "chill": ["lofi 放松音乐", "lofi chill beats"],
+}
+MOOD_CACHE: dict = {}
+MOOD_CACHE_LOCK = threading.Lock()
+MOOD_REFRESHING: set = set()
+MOOD_TTL_SECONDS = 6 * 60 * 60
+MOOD_CACHE_SIZE = 30
+
+
+def _mood_default_sources() -> list:
+    return [s for s in SOURCE_ORDER if SUPPORTED_SOURCES[s]["default"]]
+
+
+def _refresh_mood_cache(mood: str):
+    queries = MOOD_QUERIES.get(mood)
+    if not queries:
+        return
+    tracks: list = []
+    seen: set = set()
+    try:
+        for query in queries:
+            if len(tracks) >= MOOD_CACHE_SIZE:
+                break
+            for msg in search_stream(query, _mood_default_sources()):
+                if not msg.startswith("event: result"):
+                    continue
+                for line in msg.splitlines():
+                    if not line.startswith("data: "):
+                        continue
+                    try:
+                        track = json.loads(line[6:])
+                    except Exception:
+                        continue
+                    key = f"{str(track.get('song_name') or '').lower()}|{str(track.get('singers') or '').lower()}"
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    tracks.append(track)
+                    if len(tracks) >= MOOD_CACHE_SIZE:
+                        break
+                if len(tracks) >= MOOD_CACHE_SIZE:
+                    break
+    except Exception:
+        pass
+    finally:
+        with MOOD_CACHE_LOCK:
+            MOOD_REFRESHING.discard(mood)
+            if tracks:
+                MOOD_CACHE[mood] = {"tracks": tracks, "ts": time.time()}
+
+
+def _kick_mood_refresh(mood: str):
+    with MOOD_CACHE_LOCK:
+        if mood in MOOD_REFRESHING:
+            return
+        MOOD_REFRESHING.add(mood)
+    threading.Thread(target=_refresh_mood_cache, args=(mood,), daemon=True).start()
+
+
+def _mood_warmup():
+    for mood in MOOD_QUERIES:
+        _refresh_mood_cache(mood)
+
+
+threading.Thread(target=_mood_warmup, daemon=True).start()
+
+
+@app.route("/api/moods/<mood>")
+def api_mood(mood):
+    if mood not in MOOD_QUERIES:
+        return jsonify({"error": "unknown mood"}), 404
+    with MOOD_CACHE_LOCK:
+        entry = MOOD_CACHE.get(mood)
+    if entry:
+        if time.time() - entry["ts"] > MOOD_TTL_SECONDS:
+            _kick_mood_refresh(mood)
+        return jsonify({"tracks": entry["tracks"], "cached": True})
+    _kick_mood_refresh(mood)
+    return jsonify({"tracks": [], "warming": True})
+
+
 @app.route("/api/stream/<token>")
 def api_stream(token):
     entry = REGISTRY.get(token)
