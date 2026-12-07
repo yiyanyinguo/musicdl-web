@@ -127,8 +127,11 @@
     if (!box || !section) return;
     section.hidden = false;
     const tracks = state.homeTracks.slice(0, 30);
+    const title = $("#daily-title");
+    if (title) title.textContent = state.homeMode === "mood" && MOODS[state.homeMood] ? MOODS[state.homeMood].label : "今日歌单";
     $("#daily-count").textContent = `${tracks.length} / 30 首`;
-    renderTrackList(box, tracks, "还没有搜到歌曲，试试其他音乐来源");
+    const emptyMsg = state.searching && state.homeMode ? "正在搜索，歌曲会陆续出现…" : "还没有搜到歌曲，试试其他音乐来源";
+    renderTrackList(box, tracks, emptyMsg);
   }
   function startMoodSearch(mood) {
     const item = MOODS[mood];
@@ -141,6 +144,12 @@
     showPage("search");
     $("#daily-results").hidden = false;
     search(item.query, { home: true, mood, seen: new Set() });
+    renderDailyTracks();
+    toast(`正在为你找「${item.label}」的歌，往下看…`);
+    requestAnimationFrame(() => {
+      const section = $("#daily-results");
+      if (section) section.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   }
   async function buildDailyMix() {
     state.homeMode = "daily";
