@@ -1329,6 +1329,7 @@
     });
     setPlayingUI(true);
     if (localUrl) maybeUpgradeQuality(t);
+    else if (!state.room && isFav(t)) cacheFavoriteTrack(t);
 
     setSheetView("player");
     state.lyricLines = [];
