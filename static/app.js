@@ -25,6 +25,7 @@
     queueIndex: -1,
     mode: localStorage.getItem(LS_MODE) || "sequential",
     seeking: false,
+    recovering: false,
     shuffleOrder: [],
     room: null,
     roomPoll: null,
@@ -1315,8 +1316,9 @@
     updateFavButton();
     updateMediaSession(t);
     els.audio.src = `/api/stream/${t.token}`;
-    els.audio.play().catch(() => {
-      toast("无法播放，可能已过期，请重新搜索");
+    els.audio.play().catch((err) => {
+      if (err && err.name === "NotAllowedError") { setPlayingUI(false); return; }
+      handlePlayFailure();
     });
     setPlayingUI(true);
 
@@ -1426,6 +1428,145 @@
       const active = full && full.children[state.lyricActive];
       if (active) active.scrollIntoView({ block: "center" });
     }
+  }
+
+  /* ---------- 失效自动换源 ----------
+     收藏/歌单里的 token 会随服务重启失效，原音源（如 QQ）也会超时。
+     播放失败时按歌名+歌手重新搜索，挑最像的候选逐个试播，成功后
+     把收藏和歌单里存的那条也换成新 token，下次直接能播。 */
+  function handlePlayFailure() {
+    const t = state.queue[state.queueIndex];
+    const src = els.audio.src || "";
+    if (state.room || !t || !t.token || !src.includes(`/api/stream/${t.token}`)) {
+      if (!state.recovering) toast("播放出错，试试下一首或重新搜索");
+      return;
+    }
+    if (state.recovering) return;
+    if (t._recovered) {
+      toast("无法播放，可能已过期，请重新搜索");
+      return;
+    }
+    state.recovering = true;
+    toast("音源失效，正在自动换源…");
+    recoverTrack(t)
+      .then((ok) => { if (!ok) toast("自动换源失败，请重新搜索这首歌"); })
+      .catch(() => toast("自动换源失败，请重新搜索这首歌"))
+      .finally(() => { state.recovering = false; });
+  }
+
+  function normText(s) {
+    return String(s || "").toLowerCase().replace(/[\s\-_·・'"“”‘’()（）\[\]【】]/g, "");
+  }
+  function baseTitle(s) {
+    return normText(String(s || "").replace(/[（(【\[][^）)】\]]*[）)】\]]/g, ""));
+  }
+  function rankCandidates(t, list) {
+    const tt = normText(t.song_name);
+    const tb = baseTitle(t.song_name);
+    const ts = normText(t.singers);
+    const scored = [];
+    for (const c of list) {
+      let score = 0;
+      const ct = normText(c.song_name);
+      const cb = baseTitle(c.song_name);
+      const cs = normText(c.singers);
+      if (ct && ct === tt) score += 4;
+      else if (cb && tb && cb === tb) score += 3;
+      else if (ct && tb && (ct.includes(tb) || tb.includes(ct))) score += 1.5;
+      if (cs && ts && (cs === ts || cs.includes(ts) || ts.includes(cs))) score += 2;
+      if ((c.source_id || c.source) !== (t.source_id || t.source)) score += 0.5;
+      if (c.lossless) score += 0.2;
+      if (score >= 3) scored.push({ c, score });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    const seen = new Set();
+    const out = [];
+    for (const { c } of scored) {
+      const k = `${normText(c.song_name)}|${c.source_id || c.source}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(c);
+    }
+    return out;
+  }
+
+  function collectCandidates(t) {
+    return new Promise((resolve) => {
+      const q = `${t.song_name || ""} ${t.singers || ""}`.trim();
+      const found = [];
+      let settled = false;
+      const es = new EventSource(`/api/search?q=${encodeURIComponent(q)}`);
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { es.close(); } catch (_) {}
+        resolve(rankCandidates(t, found));
+      };
+      const timer = setTimeout(finish, 15000);
+      es.addEventListener("result", (ev) => {
+        try {
+          const c = JSON.parse(ev.data);
+          if (c && c.token && c.token !== t.token) found.push(c);
+        } catch (_) {}
+        if (found.length >= 12) finish();
+      });
+      es.addEventListener("done", finish);
+    });
+  }
+
+  function waitPlayable(ms) {
+    return new Promise((resolve) => {
+      const a = els.audio;
+      let done = false;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        a.removeEventListener("canplay", onOk);
+        a.removeEventListener("error", onErr);
+        clearTimeout(timer);
+        resolve(ok);
+      };
+      const onOk = () => { a.play().catch(() => {}); finish(true); };
+      const onErr = () => finish(false);
+      const timer = setTimeout(() => finish(a.readyState >= 2), ms);
+      a.addEventListener("canplay", onOk);
+      a.addEventListener("error", onErr);
+      if (a.readyState >= 3) finish(true);
+    });
+  }
+
+  function patchStoredTrack(oldT, newT) {
+    let changed = false;
+    const patch = (arr) => {
+      if (!Array.isArray(arr)) return;
+      arr.forEach((x, i) => {
+        if (sameTrack(x, oldT)) { arr[i] = cloneTrack(newT); changed = true; }
+      });
+    };
+    patch(library.favorites);
+    (library.playlists || []).forEach((pl) => patch(pl.tracks));
+    if (changed) saveLibrary();
+  }
+
+  async function recoverTrack(t) {
+    const candidates = await collectCandidates(t);
+    for (const cand of candidates.slice(0, 3)) {
+      if (state.queue[state.queueIndex] !== t) return false;
+      const oldIdentity = cloneTrack(t);
+      const mood = t._mood;
+      Object.assign(t, cloneTrack(cand));
+      t._mood = mood;
+      t._recovered = true;
+      patchStoredTrack(oldIdentity, t);
+      playCurrent();
+      const ok = await waitPlayable(9000);
+      if (ok) {
+        toast(`原音源失效，已自动换到 ${t.source_label || t.source || "其他音源"}`);
+        return true;
+      }
+    }
+    return false;
   }
 
   function updateFavButton() {
@@ -1694,7 +1835,7 @@
     if (state.room) roomEnded(); else playNext(false);
   });
   els.audio.addEventListener("error", () => {
-    toast("播放出错，试试下一首或重新搜索");
+    handlePlayFailure();
   });
 
   $("#btn-room").addEventListener("click", () => showPage("room"));
