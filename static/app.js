@@ -53,6 +53,16 @@
   function saveProfile() {
     try { localStorage.setItem("musicdl_profile_v1", JSON.stringify(state.profile)); } catch (_) {}
     renderProfileAvatar();
+    if (state.room) {
+      fetch(`/api/rooms/${encodeURIComponent(state.room.code)}/profile`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-Room-Token": state.room.token },
+        body: JSON.stringify({ profile: roomProfilePayload() }),
+      }).catch(() => {});
+    }
+  }
+  function roomProfilePayload() {
+    return { nickname: String(state.profile.nickname || "").trim().slice(0, 24), avatar: state.profile.avatar || "" };
   }
   function renderProfileAvatar() {
     const img = $("#mine-avatar");
@@ -64,6 +74,15 @@
     if (tabAvatar) {
       tabAvatar.innerHTML = src ? `<img src="${src}" alt="" />` : "♪";
       tabAvatar.classList.toggle("has-avatar", !!src);
+    }
+    const nickname = $("#mine-nickname");
+    if (nickname && document.activeElement !== nickname) nickname.value = state.profile.nickname || "";
+    const role = state.room && state.room.role;
+    if (role) {
+      const avatar = $(`#room-avatar-${role}`);
+      const name = $(`#room-name-${role}`);
+      if (avatar) avatar.innerHTML = src ? `<img src="${src}" alt="" />` : (role === "host" ? "♪" : "♫");
+      if (name) name.textContent = state.profile.nickname || "你";
     }
   }
   function renderMinePage() {
@@ -195,7 +214,7 @@
     filesDir: $("#files-dir"),
     btnFavNow: $("#btn-fav-now"),
     btnMode: $("#btn-mode"),
-    roomDialog: $("#room-dialog"),
+    roomEntry: $("#room-entry"),
   };
 
   function uid() {
@@ -393,11 +412,12 @@
     });
     $$(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name || ((name === "fav" || name === "playlists" || name === "playlist-detail") && t.dataset.tab === "mine")));
     const titles = {
-      search: "搜索",
-      fav: "收藏",
-      playlists: "歌单",
+      search: "发现",
+      fav: "我喜欢的",
+      playlists: "我的歌单",
       "playlist-detail": opts.title || "歌单",
       mine: "我的",
+      room: "一起听",
     };
     els.pageTitle.textContent = titles[name] || "音乐";
     if (name === "fav") renderFavPage();
@@ -947,6 +967,12 @@
     return data;
   }
 
+  async function updateRoomProfile() {
+    if (!state.room) return;
+    const data = await roomRequest("/profile", "PATCH", { profile: roomProfilePayload() });
+    renderRoomPresence(data);
+  }
+
   function setRoomStatus(text) {
     const el = $("#room-status");
     if (el) el.textContent = text;
@@ -958,11 +984,25 @@
     panel.hidden = false;
     const statuses = Object.fromEntries((data.member_status || []).map((m) => [m.role, m.connected]));
     const events = data.events || [];
+    const profiles = Object.fromEntries((data.member_profiles || []).map((m) => [m.role, m]));
     for (const role of ["host", "guest"]) {
       const avatar = $(`#room-avatar-${role}`);
       const bubble = $(`#room-bubble-${role}`);
       if (!avatar || !bubble) continue;
       const connected = statuses[role] === true;
+      const member = profiles[role] || {};
+      const name = $(`#room-name-${role}`);
+      if (name) name.textContent = member.nickname || (role === state.room.role ? (state.profile.nickname || "你") : (role === "host" ? "房主" : "好友"));
+      const avatarSrc = member.avatar || (role === state.room.role ? state.profile.avatar : "");
+      avatar.replaceChildren();
+      if (avatarSrc && /^data:image\/(jpeg|png|webp);base64,/i.test(avatarSrc)) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.src = avatarSrc;
+        avatar.appendChild(image);
+      } else {
+        avatar.textContent = role === "host" ? "♪" : "♫";
+      }
       avatar.classList.toggle("offline", !connected);
       const lastEvent = [...events].reverse().find((event) => event.role === role);
       if (!connected) {
@@ -986,6 +1026,7 @@
       const oldRevision = state.room.revision;
       state.room.revision = data.revision;
       state.room.phase = data.phase;
+      if (data.you) state.room.role = data.you;
       if (data.members === 2 && !data.track && state.queue[state.queueIndex] && !state.room.autoStarting) {
         state.room.autoStarting = true;
         roomSelectTrack(state.queue[state.queueIndex], true).finally(() => { state.room && (state.room.autoStarting = false); });
@@ -1079,7 +1120,7 @@
       const data = await roomRequest("/track", "POST", { track: cloneTrack(track), manual, queue: state.queue.map(cloneTrack), queue_index: state.queueIndex });
       state.room.revision = data.revision;
       await roomLoadTrack(data);
-      if (!els.roomDialog.open) els.roomDialog.showModal();
+      // Room sync continues in the shared topbar; never force a modal. 
     } catch (err) { toast(err.message); }
   }
 
@@ -1095,19 +1136,19 @@
   }
 
   async function createRoom() {
-    const res = await fetch("/api/rooms", { method: "POST" });
+    const res = await fetch("/api/rooms", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile: roomProfilePayload() }) });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "创建房间失败");
-    state.room = { code: data.code, token: data.member_token, revision: data.revision, phase: data.phase };
+    state.room = { code: data.code, token: data.member_token, revision: data.revision, phase: data.phase, role: data.you || "host" };
     afterJoinRoom();
     if (data.track) roomLoadTrack(data);
   }
 
   async function joinRoom(code) {
-    const res = await fetch(`/api/rooms/${encodeURIComponent(code)}/join`, { method: "POST" });
+    const res = await fetch(`/api/rooms/${encodeURIComponent(code)}/join`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile: roomProfilePayload() }) });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "加入房间失败");
-    state.room = { code: data.code, token: data.member_token, revision: data.revision, phase: data.phase };
+    state.room = { code: data.code, token: data.member_token, revision: data.revision, phase: data.phase, role: data.you || "guest" };
     afterJoinRoom();
     if (data.track) roomLoadTrack(data);
   }
@@ -1117,9 +1158,9 @@
     $("#room-code-display").textContent = state.room.code;
     $("#room-controls").hidden = false;
     $("#room-presence").hidden = false;
-    renderRoomPresence({ members: 1, member_status: [{ role: "host", connected: true }], events: [] });
     $("#room-entry").hidden = true;
-    els.roomDialog.showModal();
+    renderRoomPresence({ members: 1, member_status: [{ role: state.room.role || "host", connected: true }], member_profiles: [{ role: state.room.role || "host", ...(roomProfilePayload()) }], events: [] });
+    showPage("room");
     if (state.roomPoll) clearInterval(state.roomPoll);
     state.roomPoll = setInterval(roomPollOnce, 500);
     roomPollOnce();
@@ -1131,6 +1172,7 @@
     state.roomPoll = null;
     state.room = null;
     localStorage.removeItem("musicdl_room");
+    showPage("room");
     $("#room-controls").hidden = true;
     $("#room-presence").hidden = true;
     $("#room-entry").hidden = false;
@@ -1453,17 +1495,16 @@
     toast("播放出错，试试下一首或重新搜索");
   });
 
-  $("#btn-room").addEventListener("click", () => els.roomDialog.showModal());
-  $("#btn-room-bottom").addEventListener("click", () => els.roomDialog.showModal());
+  $("#btn-room").addEventListener("click", () => showPage("room"));
   $("#btn-daily").addEventListener("click", buildDailyMix);
   $$(".mood-card").forEach((card) => card.addEventListener("click", () => startMoodSearch(card.dataset.mood)));
   $("#btn-room-create").addEventListener("click", async () => { try { await createRoom(); } catch (e) { toast(e.message); } });
   $("#btn-room-join").addEventListener("click", async () => { try { await joinRoom($("#room-code-input").value.trim().toUpperCase()); } catch (e) { toast(e.message); } });
   $("#btn-room-leave").addEventListener("click", leaveRoom);
-  $("#btn-room-close").addEventListener("click", () => els.roomDialog.close());
+
   const savedRoom = (() => { try { return JSON.parse(localStorage.getItem("musicdl_room") || "null"); } catch (_) { return null; } })();
   if (savedRoom && savedRoom.code && savedRoom.token) {
-    state.room = { code: savedRoom.code, token: savedRoom.token, revision: -1, phase: "waiting" };
+    state.room = { code: savedRoom.code, token: savedRoom.token, revision: -1, phase: "waiting", role: savedRoom.role || "host" };
     afterJoinRoom();
   }
 
@@ -1486,6 +1527,14 @@
   $$(".tab").forEach((tab) => {
     tab.addEventListener("click", () => showPage(tab.dataset.tab));
   });
+  $("#mine-nickname").addEventListener("change", (e) => {
+    state.profile.nickname = String(e.target.value || "").trim().slice(0, 24);
+    saveProfile();
+    toast(state.profile.nickname ? "昵称已更新" : "昵称已清空");
+  });
+  $("#mine-nickname").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); e.target.blur(); }
+  });
   $("#mine-favorites").addEventListener("click", () => showPage("fav"));
   $("#mine-create-playlist").addEventListener("click", () => {
     const name = prompt("歌单名称", "我的歌单");
@@ -1502,12 +1551,12 @@
     reader.onload = () => {
       const image = new Image();
       image.onload = () => {
-        const scale = Math.min(1, 512 / Math.max(image.naturalWidth, image.naturalHeight));
+        const scale = Math.min(1, 64 / Math.max(image.naturalWidth, image.naturalHeight));
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
         canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-        state.profile.avatar = canvas.toDataURL("image/jpeg", 0.78);
+        state.profile.avatar = canvas.toDataURL("image/jpeg", 0.38);
         try { saveProfile(); toast("头像已更新"); }
         catch (_) { toast("头像保存失败，请换张图片试试"); }
         e.target.value = "";
