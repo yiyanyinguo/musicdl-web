@@ -26,6 +26,9 @@
     mode: localStorage.getItem(LS_MODE) || "sequential",
     seeking: false,
     shuffleOrder: [],
+    room: null,
+    roomPoll: null,
+    roomApplying: false,
   };
 
   const library = loadLibrary();
@@ -81,6 +84,7 @@
     filesDir: $("#files-dir"),
     btnFavNow: $("#btn-fav-now"),
     btnMode: $("#btn-mode"),
+    roomDialog: $("#room-dialog"),
   };
 
   function uid() {
@@ -790,6 +794,177 @@
     }
   }
 
+  async function roomRequest(path, method = "GET", body = undefined) {
+    if (!state.room) throw new Error("还没加入听歌房");
+    const res = await fetch(`/api/rooms/${encodeURIComponent(state.room.code)}${path}`, {
+      method,
+      headers: { "Content-Type": "application/json", "X-Room-Token": state.room.token },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "听歌房请求失败");
+    return data;
+  }
+
+  function setRoomStatus(text) {
+    const el = $("#room-status");
+    if (el) el.textContent = text;
+  }
+
+  async function roomPollOnce() {
+    if (!state.room || state.roomApplying) return;
+    try {
+      const data = await roomRequest("");
+      const oldRevision = state.room.revision;
+      state.room.revision = data.revision;
+      state.room.phase = data.phase;
+      if (data.members === 2 && !data.track && state.queue[state.queueIndex] && !state.room.autoStarting) {
+        state.room.autoStarting = true;
+        roomSelectTrack(state.queue[state.queueIndex], true).finally(() => { state.room && (state.room.autoStarting = false); });
+      }
+      if (data.revision !== oldRevision && data.track && data.track.token) {
+        await roomLoadTrack(data);
+        return;
+      }
+      if (data.phase === "starting" && data.start_at_ms) {
+        if (Date.now() >= data.start_at_ms && els.audio.paused && state.room.playingRevision !== data.revision) {
+          state.room.playingRevision = data.revision;
+          state.roomApplying = true;
+          try { await els.audio.play(); } catch (_) { setRoomStatus("已到共同起播点；点播放允许浏览器播放音频"); }
+          finally { state.roomApplying = false; }
+          return;
+        }
+        setRoomStatus("双方已加载，马上一起播放…");
+        return;
+      }
+      if (data.phase === "paused") {
+        if (!els.audio.paused) els.audio.pause();
+        if (Number.isFinite(Number(data.position))) els.audio.currentTime = Number(data.position);
+        state.room.playingRevision = null;
+        setRoomStatus("房间已暂停；点击播放可申请双方恢复");
+      } else if (data.phase === "playing") {
+        if (els.audio.paused && state.room.playingRevision !== data.revision) {
+          state.room.playingRevision = data.revision;
+          els.audio.currentTime = Number(data.position) || 0;
+          state.roomApplying = true;
+          try { await els.audio.play(); } catch (_) { setRoomStatus("房间已开始；点播放允许浏览器播放音频"); }
+          finally { state.roomApplying = false; }
+        }
+        setRoomStatus("两人同步播放中");
+      } else if (data.phase === "waiting_end") {
+        setRoomStatus(`${data.ended}/2 人已听完，等待另一位`);
+      } else if (data.phase === "waiting_track") {
+        setRoomStatus("双方已听完，可以选下一首");
+      } else if (data.phase === "loading") {
+        setRoomStatus(`${data.ready}/2 人已加载，等待另一位加载完成`);
+      } else if (data.phase === "waiting") {
+        setRoomStatus("房间等待另一位加入");
+      }
+    } catch (err) {
+      setRoomStatus(err.message);
+    }
+  }
+
+  async function roomLoadTrack(roomState) {
+    const track = roomState.track;
+    if (!track || !track.token) return;
+    state.roomApplying = true;
+    if (Array.isArray(roomState.queue) && roomState.queue.length) {
+      state.queue = roomState.queue.map(cloneTrack);
+      state.queueIndex = Math.max(0, Math.min(Number(roomState.queue_index) || 0, state.queue.length - 1));
+      if (!state.queue.some((item) => item.token === track.token)) state.queue[state.queueIndex] = cloneTrack(track);
+    } else {
+      state.queue = [cloneTrack(track)];
+      state.queueIndex = 0;
+    }
+    const t = state.queue[state.queueIndex];
+    els.nowBar.hidden = false;
+    document.body.classList.add("has-now");
+    els.btnPlay.disabled = false;
+    els.btnPlayBig.disabled = false;
+    els.nowTitle.textContent = t.song_name || "未知曲目";
+    els.nowArtist.textContent = t.singers || "未知艺人";
+    els.sheetTitle.textContent = t.song_name || "未知曲目";
+    els.sheetArtist.textContent = t.singers || "未知艺人";
+    updateFavButton();
+    els.audio.pause();
+    els.audio.src = `/api/stream/${encodeURIComponent(t.token)}`;
+    els.audio.load();
+    setRoomStatus("正在加载歌曲，等待双方就绪…");
+    const onReady = async () => {
+      els.audio.removeEventListener("canplay", onReady);
+      try {
+        const ready = await roomRequest("/ready", "POST", { revision: roomState.revision, loaded: true });
+        state.room.revision = ready.revision;
+        if (ready.phase === "starting") setRoomStatus("双方已加载，马上一起播放…");
+        else setRoomStatus("你已加载，等待另一位加载完成");
+      } catch (err) { setRoomStatus(err.message); }
+      finally { state.roomApplying = false; }
+    };
+    els.audio.addEventListener("canplay", onReady, { once: true });
+    els.audio.addEventListener("error", () => { state.roomApplying = false; setRoomStatus("这首歌加载失败；请重新搜索或换一首"); }, { once: true });
+  }
+
+  async function roomSelectTrack(track, manual) {
+    try {
+      const data = await roomRequest("/track", "POST", { track: cloneTrack(track), manual, queue: state.queue.map(cloneTrack), queue_index: state.queueIndex });
+      state.room.revision = data.revision;
+      await roomLoadTrack(data);
+      if (!els.roomDialog.open) els.roomDialog.showModal();
+    } catch (err) { toast(err.message); }
+  }
+
+  async function roomEnded() {
+    if (!state.room) return false;
+    try {
+      els.audio.pause();
+      const data = await roomRequest("/ended", "POST", { revision: state.room.revision });
+      state.room.phase = data.phase;
+      setRoomStatus(data.phase === "waiting_track" ? "双方都听完了，可以选下一首" : "你听完了，已停住等另一位");
+    } catch (err) { setRoomStatus(err.message); }
+    return true;
+  }
+
+  async function createRoom() {
+    const res = await fetch("/api/rooms", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "创建房间失败");
+    state.room = { code: data.code, token: data.member_token, revision: data.revision, phase: data.phase };
+    afterJoinRoom();
+    if (data.track) roomLoadTrack(data);
+  }
+
+  async function joinRoom(code) {
+    const res = await fetch(`/api/rooms/${encodeURIComponent(code)}/join`, { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "加入房间失败");
+    state.room = { code: data.code, token: data.member_token, revision: data.revision, phase: data.phase };
+    afterJoinRoom();
+    if (data.track) roomLoadTrack(data);
+  }
+
+  function afterJoinRoom() {
+    localStorage.setItem("musicdl_room", JSON.stringify(state.room));
+    $("#room-code-display").textContent = state.room.code;
+    $("#room-controls").hidden = false;
+    $("#room-entry").hidden = true;
+    els.roomDialog.showModal();
+    if (state.roomPoll) clearInterval(state.roomPoll);
+    state.roomPoll = setInterval(roomPollOnce, 500);
+    roomPollOnce();
+  }
+
+  function leaveRoom() {
+    if (state.room) roomRequest("/leave", "POST").catch(() => {});
+    if (state.roomPoll) clearInterval(state.roomPoll);
+    state.roomPoll = null;
+    state.room = null;
+    localStorage.removeItem("musicdl_room");
+    $("#room-controls").hidden = true;
+    $("#room-entry").hidden = false;
+    setRoomStatus("未加入听歌房");
+  }
+
   function playFromList(list, index) {
     if (!list || !list.length) return;
     state.queue = list.map(cloneTrack);
@@ -800,6 +975,7 @@
 
   function playCurrent() {
     const t = state.queue[state.queueIndex];
+    if (state.room && t && !state.roomApplying) { roomSelectTrack(t, true); return; }
     if (!t || !t.token) {
       toast("曲目无效，请重新搜索");
       return;
@@ -887,6 +1063,7 @@
 
   function playNext(manual = false) {
     if (!state.queue.length) return;
+    if (state.room) { const i = manual ? nextIndex(1) : nextIndex(1); if (i >= 0) roomSelectTrack(state.queue[i], true); else toast("当前队列没有下一首"); return; }
     if (!manual && state.mode === "repeat-one") {
       els.audio.currentTime = 0;
       els.audio.play().catch(() => {});
@@ -929,6 +1106,7 @@
 
   function playPrev() {
     if (!state.queue.length) return;
+    if (state.room) { const i = nextIndex(-1); if (i >= 0) { state.queueIndex = i; roomSelectTrack(state.queue[i], true); } return; }
     if (els.audio.currentTime > 3) {
       els.audio.currentTime = 0;
       return;
@@ -950,6 +1128,12 @@
 
   function togglePlay() {
     const a = els.audio;
+    if (state.room) {
+      if (!a.paused) { a.pause(); roomRequest("/pause", "POST", { position: a.currentTime }).then((d) => { state.room.phase = d.phase; state.room.playingRevision = null; setRoomStatus("已暂停；另一位也需准备恢复"); }).catch((e) => setRoomStatus(e.message)); }
+      else if (state.room.phase === "paused") { roomRequest("/resume-ready", "POST", { revision: state.room.revision, position: a.currentTime }).then((d) => setRoomStatus(d.phase === "starting" ? "双方已准备，马上恢复" : "你已准备恢复，等待另一位")).catch((e) => setRoomStatus(e.message)); }
+      else if (state.room.phase === "playing") { a.play().catch(() => {}); }
+      return;
+    }
     if (!a.src) return;
     if (a.paused) a.play().catch(() => {});
     else a.pause();
@@ -1088,10 +1272,21 @@
     updateProgress();
     updatePositionState();
   });
-  els.audio.addEventListener("ended", () => playNext(false));
+  els.audio.addEventListener("ended", () => { if (state.room) roomEnded(); else playNext(false); });
   els.audio.addEventListener("error", () => {
     toast("播放出错，试试下一首或重新搜索");
   });
+
+  $("#btn-room").addEventListener("click", () => els.roomDialog.showModal());
+  $("#btn-room-create").addEventListener("click", async () => { try { await createRoom(); } catch (e) { toast(e.message); } });
+  $("#btn-room-join").addEventListener("click", async () => { try { await joinRoom($("#room-code-input").value.trim().toUpperCase()); } catch (e) { toast(e.message); } });
+  $("#btn-room-leave").addEventListener("click", leaveRoom);
+  $("#btn-room-close").addEventListener("click", () => els.roomDialog.close());
+  const savedRoom = (() => { try { return JSON.parse(localStorage.getItem("musicdl_room") || "null"); } catch (_) { return null; } })();
+  if (savedRoom && savedRoom.code && savedRoom.token) {
+    state.room = { code: savedRoom.code, token: savedRoom.token, revision: -1, phase: "waiting" };
+    afterJoinRoom();
+  }
 
   bindSeek(els.progressTrack);
   bindSeek(els.progressTrackBig);

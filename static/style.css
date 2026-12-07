@@ -416,3 +416,13 @@ dialog::backdrop { background: #000b; }
 }
 
 body.has-now { padding-bottom: calc(var(--now-h) + var(--tab-h) + var(--safe-b) + 20px); }
+
+.room-dialog { width: min(420px, calc(100vw - 32px)); border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); padding: 20px; }
+.room-dialog::backdrop { background: #000b; }
+.room-dialog-head { display:flex; align-items:center; justify-content:space-between; margin-bottom: 12px; }
+.room-dialog-head h2 { margin:0; font-size:1.2rem; }
+.room-join-row { display:flex; gap:8px; margin-top:12px; }
+.room-join-row input { flex:1; min-width:0; border:1px solid var(--border); border-radius:8px; background:var(--surface2); padding:10px; color:var(--text); text-transform:uppercase; }
+#room-code-display { letter-spacing:.12em; font-size:1.2rem; color:var(--accent2); }
+#room-status { min-height:1.4em; }
+#room-entry[hidden], #room-controls[hidden] { display:none !important; }
