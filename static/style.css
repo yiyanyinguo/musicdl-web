@@ -455,3 +455,9 @@ body.has-now { padding-bottom: calc(var(--now-h) + var(--tab-h) + var(--safe-b) 
 
 /* Fix OS/browser light button defaults on the six mood selectors and daily CTA. */
 .mood-card,.daily-play{appearance:none;-webkit-appearance:none;box-sizing:border-box;font:inherit;color:#fff!important;border:1px solid #ffffff20;background-clip:padding-box;cursor:pointer;line-height:1.35;box-shadow:none;text-decoration:none}.mood-emo{background:linear-gradient(125deg,#55384f,#302431)!important}.mood-game{background:linear-gradient(125deg,#344965,#202c3a)!important}.mood-calm{background:linear-gradient(125deg,#536347,#303a2c)!important}.mood-noise{background:linear-gradient(125deg,#33565d,#22363c)!important}.mood-focus{background:linear-gradient(125deg,#685033,#3d3024)!important}.mood-chill{background:linear-gradient(125deg,#58436c,#32283e)!important}.daily-play{background:#d5a7ee!important;color:#251b2d!important;border:0;font-weight:800}.mood-card small{color:#f2edf4!important}.mood-title{color:#fff!important}
+/* 固定顶部搜索：所有标签页共用同一搜索框 */
+.topbar{position:sticky;top:0;z-index:20;display:block;margin:0 -16px 14px;padding:calc(8px + var(--safe-t)) 16px 10px;background:#121212f5;backdrop-filter:blur(16px);border-bottom:1px solid #ffffff10}
+.topbar-main{display:flex;align-items:center;justify-content:space-between;min-height:42px;margin-bottom:8px}
+.top-search.search-form{width:100%;margin:0;background:#fff;color:#121212}
+.top-search.search-form input{color:#121212}
+.top-search.search-icon{color:#121212}
