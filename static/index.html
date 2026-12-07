@@ -10,7 +10,7 @@
   <title>音乐</title>
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
   <link rel="manifest" href="/static/manifest.webmanifest" />
-  <link rel="stylesheet" href="/static/style.css?v=16" />
+  <link rel="stylesheet" href="/static/style.css?v=17" />
 </head>
 <body>
   <div class="app" id="app">
@@ -177,6 +177,7 @@
   <footer class="now-bar" id="now-bar" hidden>
     <div class="progress-track" id="progress-track" aria-hidden="true">
       <div class="progress-fill" id="progress-fill"></div>
+      <span class="progress-knob" id="progress-knob"></span>
     </div>
     <div class="now-inner">
       <button type="button" class="now-cover-btn" id="btn-expand" aria-label="展开播放器">
@@ -228,6 +229,11 @@
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
     </button>
     <div class="sheet-body">
+      <div class="sheet-tabs" role="tablist" aria-label="播放器视图">
+        <button type="button" class="sheet-tab on" id="sheet-tab-player">播放</button>
+        <button type="button" class="sheet-tab" id="sheet-tab-lyrics">歌词</button>
+      </div>
+      <div id="sheet-view-player">
       <div class="sheet-cover-wrap">
         <img id="cover" alt="" hidden />
         <div id="cover-ph" class="sheet-cover-ph">♪</div>
@@ -236,6 +242,7 @@
         <div class="sheet-meta-text">
           <h2 id="sheet-title">未选择曲目</h2>
           <p id="sheet-artist" class="muted">—</p>
+          <div class="lyric-ticker" id="lyric-ticker" aria-hidden="true"><div class="lyric-ticker-inner" id="lyric-ticker-inner"></div></div>
         </div>
         <button type="button" class="ctrl-btn" id="btn-fav-now" aria-label="收藏">
           <svg class="heart-off" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
@@ -245,6 +252,7 @@
       <div class="sheet-progress">
         <div class="progress-track big" id="progress-track-big">
           <div class="progress-fill" id="progress-fill-big"></div>
+          <span class="progress-knob" id="progress-knob-big"></span>
         </div>
         <div class="time-row">
           <span id="time-cur-big">0:00</span>
@@ -279,8 +287,11 @@
       <div class="sheet-extra">
         <button type="button" class="chip-btn" id="btn-dl-sheet">下载</button>
       </div>
-      <pre id="lyric" class="lyric muted"></pre>
       <div id="dl-status" class="dl-status"></div>
+      </div>
+      <div id="sheet-view-lyrics" hidden>
+        <div class="lyrics-full" id="lyrics-full"></div>
+      </div>
     </div>
   </div>
 
@@ -323,6 +334,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="/static/app.js?v=16"></script>
+  <script src="/static/app.js?v=17"></script>
 </body>
 </html>

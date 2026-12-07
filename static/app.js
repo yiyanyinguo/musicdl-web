@@ -35,6 +35,9 @@
     moodTracks: [],
     moodActive: "",
     moodLoading: false,
+    lyricLines: [],
+    lyricActive: -1,
+    lyricLoading: false,
     taste: loadTaste(),
     mineView: "overview",
     profile: loadProfile(),
@@ -225,7 +228,8 @@
     sheetArtist: $("#sheet-artist"),
     btnPlay: $("#btn-play"),
     btnPlayBig: $("#btn-play-big"),
-    lyric: $("#lyric"),
+    knobMini: $("#progress-knob"),
+    knobBig: $("#progress-knob-big"),
     dlStatus: $("#dl-status"),
     playerSheet: $("#player-sheet"),
     progressFill: $("#progress-fill"),
@@ -1316,15 +1320,112 @@
     });
     setPlayingUI(true);
 
-    els.lyric.textContent = "加载歌词…";
+    setSheetView("player");
+    state.lyricLines = [];
+    state.lyricActive = -1;
+    state.lyricLoading = true;
+    renderLyrics();
     fetch(`/api/lyric/${t.token}`)
       .then((r) => r.json())
       .then((d) => {
-        els.lyric.textContent = d.lyric || "暂无歌词";
+        state.lyricLoading = false;
+        state.lyricLines = parseLrc(d.lyric || "");
+        renderLyrics();
+        syncLyrics();
       })
       .catch(() => {
-        els.lyric.textContent = "暂无歌词";
+        state.lyricLoading = false;
+        state.lyricLines = [];
+        renderLyrics();
       });
+  }
+
+  function parseLrc(text) {
+    const out = [];
+    for (const raw of String(text || "").split(/\r?\n/)) {
+      const m = raw.match(/\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/);
+      if (!m) continue;
+      const frac = m[3] ? +m[3] / (m[3].length === 3 ? 1000 : 100) : 0;
+      const t = (+m[1]) * 60 + (+m[2]) + frac;
+      const txt = raw.replace(/\[[^\]]*\]/g, "").trim();
+      if (txt) out.push({ t, text: txt });
+    }
+    return out.sort((a, b) => a.t - b.t);
+  }
+
+  function renderLyrics() {
+    const lines = state.lyricLines;
+    state.lyricActive = -1;
+    const tickerInner = $("#lyric-ticker-inner");
+    if (tickerInner) {
+      tickerInner.innerHTML = "";
+      const texts = state.lyricLoading ? ["加载歌词…"] : (lines.length ? lines.map((l) => l.text) : ["暂无歌词"]);
+      for (const txt of texts) {
+        const d = document.createElement("div");
+        d.className = "ticker-line";
+        d.textContent = txt;
+        tickerInner.appendChild(d);
+      }
+      tickerInner.style.transform = "translateY(0px)";
+    }
+    const full = $("#lyrics-full");
+    if (full) {
+      full.innerHTML = "";
+      if (state.lyricLoading) {
+        full.innerHTML = `<div class="lrc-empty">加载歌词…</div>`;
+      } else if (!lines.length) {
+        full.innerHTML = `<div class="lrc-empty">暂无歌词</div>`;
+      } else {
+        lines.forEach((ln) => {
+          const d = document.createElement("div");
+          d.className = "lrc-line";
+          d.textContent = ln.text;
+          d.addEventListener("click", () => { els.audio.currentTime = ln.t + 0.01; });
+          full.appendChild(d);
+        });
+      }
+    }
+  }
+
+  function syncLyrics() {
+    const lines = state.lyricLines;
+    if (!lines.length) return;
+    const cur = els.audio.currentTime || 0;
+    let idx = -1;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].t <= cur) idx = i; else break;
+    }
+    if (idx === state.lyricActive) return;
+    state.lyricActive = idx;
+    const tickerInner = $("#lyric-ticker-inner");
+    if (tickerInner) {
+      [...tickerInner.children].forEach((el, i) => el.classList.toggle("on", i === idx));
+      tickerInner.style.transform = `translateY(${-(Math.max(idx, 0)) * 22}px)`;
+    }
+    const full = $("#lyrics-full");
+    if (full && full.children.length) {
+      [...full.children].forEach((el, i) => el.classList.toggle("on", i === idx));
+      const view = $("#sheet-view-lyrics");
+      const active = full.children[idx];
+      if (active && view && !view.hidden) active.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }
+
+  function setSheetView(view) {
+    const isLyrics = view === "lyrics";
+    const player = $("#sheet-view-player");
+    const lyrics = $("#sheet-view-lyrics");
+    if (player) player.hidden = isLyrics;
+    if (lyrics) lyrics.hidden = !isLyrics;
+    const tp = $("#sheet-tab-player");
+    const tl = $("#sheet-tab-lyrics");
+    if (tp) tp.classList.toggle("on", !isLyrics);
+    if (tl) tl.classList.toggle("on", isLyrics);
+    if (isLyrics) {
+      const full = $("#lyrics-full");
+      const active = full && full.children[state.lyricActive];
+      if (active) active.scrollIntoView({ block: "center" });
+    }
   }
 
   function updateFavButton() {
@@ -1440,45 +1541,58 @@
     else a.pause();
   }
 
+  function paintProgress(ratio, curOverride) {
+    const pct = (ratio * 100).toFixed(3) + "%";
+    els.progressFill.style.width = pct;
+    els.progressFillBig.style.width = pct;
+    if (els.knobMini) els.knobMini.style.left = pct;
+    if (els.knobBig) els.knobBig.style.left = pct;
+    const a = els.audio;
+    const dur = a.duration || 0;
+    els.timeCurBig.textContent = fmtTime(curOverride != null ? curOverride : (a.currentTime || 0));
+    els.timeDurBig.textContent = fmtTime(dur);
+  }
+
   function updateProgress() {
     if (state.seeking) return;
     const a = els.audio;
     const dur = a.duration || 0;
-    const cur = a.currentTime || 0;
-    const pct = dur ? (cur / dur) * 100 : 0;
-    els.progressFill.style.width = pct + "%";
-    els.progressFillBig.style.width = pct + "%";
-    els.timeCurBig.textContent = fmtTime(cur);
-    els.timeDurBig.textContent = fmtTime(dur);
-  }
-
-  function seekFromEvent(ev, trackEl) {
-    const a = els.audio;
-    if (!a.duration) return;
-    const rect = trackEl.getBoundingClientRect();
-    const x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left;
-    const ratio = Math.min(1, Math.max(0, x / rect.width));
-    a.currentTime = ratio * a.duration;
-    updateProgress();
+    paintProgress(dur ? (a.currentTime || 0) / dur : 0);
   }
 
   function bindSeek(trackEl) {
-    const onDown = (ev) => {
+    let dragRatio = null;
+    const ratioFromEvent = (ev) => {
+      const rect = trackEl.getBoundingClientRect();
+      const x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left;
+      return Math.min(1, Math.max(0, x / rect.width));
+    };
+    trackEl.addEventListener("pointerdown", (ev) => {
+      if (!els.audio.duration) return;
       state.seeking = true;
-      seekFromEvent(ev, trackEl);
+      dragRatio = ratioFromEvent(ev);
+      paintProgress(dragRatio, dragRatio * els.audio.duration);
+      trackEl.classList.add("seeking");
+      if (trackEl.setPointerCapture && ev.pointerId != null) {
+        try { trackEl.setPointerCapture(ev.pointerId); } catch (_) {}
+      }
       ev.preventDefault();
-    };
-    const onMove = (ev) => {
-      if (!state.seeking) return;
-      seekFromEvent(ev, trackEl);
-    };
-    const onUp = () => {
+    });
+    trackEl.addEventListener("pointermove", (ev) => {
+      if (!state.seeking || dragRatio === null) return;
+      dragRatio = ratioFromEvent(ev);
+      paintProgress(dragRatio, dragRatio * els.audio.duration);
+    });
+    const end = () => {
+      if (!state.seeking || dragRatio === null) return;
       state.seeking = false;
+      trackEl.classList.remove("seeking");
+      if (els.audio.duration) els.audio.currentTime = dragRatio * els.audio.duration;
+      dragRatio = null;
+      updateProgress();
     };
-    trackEl.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
+    trackEl.addEventListener("pointerup", end);
+    trackEl.addEventListener("pointercancel", end);
   }
 
   /* ---------- download ---------- */
@@ -1561,6 +1675,7 @@
   });
   els.audio.addEventListener("timeupdate", () => {
     updateProgress();
+    syncLyrics();
     if (!state._posTick) {
       state._posTick = true;
       requestAnimationFrame(() => {
@@ -1604,6 +1719,8 @@
 
   bindSeek(els.progressTrack);
   bindSeek(els.progressTrackBig);
+  $("#sheet-tab-player").addEventListener("click", () => setSheetView("player"));
+  $("#sheet-tab-lyrics").addEventListener("click", () => setSheetView("lyrics"));
   updateModeUI();
 
   els.form.addEventListener("submit", (e) => {

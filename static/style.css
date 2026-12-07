@@ -474,3 +474,19 @@ body.has-now { padding-bottom: calc(var(--now-h) + var(--tab-h) + var(--safe-b) 
 .daily-results{scroll-margin-top:150px}
 .mood-hero{margin:2px 2px 12px}.mood-hero p{margin:2px 0 0;font-size:.78rem}
 .recent-searches{margin:2px 0 14px}.recent-head{display:flex;align-items:end;justify-content:space-between;margin:0 2px 8px}.recent-head h3{margin:4px 0 0;font-size:1rem}.recent-chips{display:flex;flex-wrap:wrap;gap:8px}.recent-chip{padding:8px 14px;border:1px solid #ffffff1c;border-radius:999px;background:#1c1d21;color:var(--text);font-size:.8rem;cursor:pointer}.recent-chip:active{background:#27282d}
+.progress-track{position:relative}
+.progress-track.big{overflow:visible}
+.progress-track::after{content:"";position:absolute;left:0;right:0;top:-9px;bottom:-9px}
+.progress-knob{position:absolute;top:50%;left:0;width:13px;height:13px;border-radius:50%;background:#fff;border:2px solid var(--accent);box-shadow:0 1px 6px rgba(0,0,0,.55);transform:translate(-50%,-50%);pointer-events:none;transition:transform .15s;z-index:2}
+.progress-track.seeking .progress-knob{transform:translate(-50%,-50%) scale(1.35)}
+.sheet-tabs{display:flex;justify-content:center;gap:6px;margin:2px 0 10px}
+.sheet-tab{padding:7px 22px;border-radius:999px;border:1px solid #ffffff22;background:transparent;color:var(--muted);font-size:.88rem;font-weight:700;cursor:pointer}
+.sheet-tab.on{background:#ffffff;color:#121212;border-color:#ffffff}
+.lyric-ticker{height:44px;overflow:hidden;margin-top:5px;-webkit-mask-image:linear-gradient(180deg,transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(180deg,transparent,#000 30%,#000 70%,transparent)}
+.lyric-ticker-inner{transition:transform .45s ease}
+.ticker-line{height:22px;line-height:22px;font-size:.82rem;color:#ffffff59;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color .3s,font-weight .3s}
+.ticker-line.on{color:#fff;font-weight:800}
+.lyrics-full{padding:5vh 2px 34vh;text-align:left}
+.lrc-line{padding:7px 2px;font-size:1.04rem;font-weight:600;line-height:1.55;color:#ffffff6b;cursor:pointer;transform-origin:left center;transition:color .35s,transform .35s,font-size .35s}
+.lrc-line.on{color:#fff;font-weight:800;transform:scale(1.07)}
+.lrc-empty{padding:40px 0;text-align:center;color:var(--muted)}
