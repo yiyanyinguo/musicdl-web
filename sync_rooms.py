@@ -49,6 +49,10 @@ class SyncRooms:
                 {"role": info["role"], "connected": bool(info.get("connected")) and now_s - info["last_seen"] <= 5}
                 for info in room["members"].values()
             ],
+            "member_profiles": [
+                {"role": info["role"], "nickname": info.get("nickname", ""), "avatar": info.get("avatar", "")}
+                for info in room["members"].values()
+            ],
             "events": list(room.get("events", [])[-8:]),
             "you": member_id,
             "track": dict(room["track"]) if room["track"] else None,
@@ -86,7 +90,23 @@ class SyncRooms:
         })
         room["events"] = room["events"][-16:]
 
-    def create(self) -> dict:
+    @staticmethod
+    def _clean_profile(profile: dict | None) -> dict:
+        profile = profile if isinstance(profile, dict) else {}
+        nickname = str(profile.get("nickname", "")).strip()[:24]
+        avatar = str(profile.get("avatar", ""))
+        if len(avatar) > 12_000 or (avatar and not avatar.startswith("data:image/")):
+            avatar = ""
+        return {"nickname": nickname, "avatar": avatar}
+
+    def update_profile(self, code: str, token: str, profile: dict | None) -> dict:
+        with self._lock:
+            room = self._room(code)
+            self._member(room, token)
+            room["members"][token].update(self._clean_profile(profile))
+            return self._public(room)
+
+    def create(self, profile: dict | None = None) -> dict:
         with self._lock:
             self._purge()
             if len(self._rooms) >= 1000:
@@ -97,9 +117,10 @@ class SyncRooms:
                     break
             token = secrets.token_urlsafe(24)
             now = self._now()
+            clean_profile = self._clean_profile(profile)
             self._rooms[code] = {
                 "code": code,
-                "members": {token: {"role": "host", "last_seen": now, "connected": True}},
+                "members": {token: {"role": "host", "last_seen": now, "connected": True, **clean_profile}},
                 "phase": "waiting", "events": [],
                 "revision": 0, "track": None, "queue": [], "queue_index": 0,
                 "ended": set(), "ready": set(), "start_at_ms": None,
@@ -108,7 +129,7 @@ class SyncRooms:
             self._record(self._rooms[code], token, "创建了听歌房")
             return {"member_token": token, **self._public(self._rooms[code], "host")}
 
-    def join(self, code: str) -> dict:
+    def join(self, code: str, profile: dict | None = None) -> dict:
         with self._lock:
             self._purge()
             room = self._room(code)
@@ -120,7 +141,7 @@ class SyncRooms:
                     raise RoomError("房间已经坐满", 409)
                 del room["members"][replaceable]
             token = secrets.token_urlsafe(24)
-            room["members"][token] = {"role": "guest", "last_seen": self._now(), "connected": True}
+            room["members"][token] = {"role": "guest", "last_seen": self._now(), "connected": True, **self._clean_profile(profile)}
             if room["phase"] == "waiting":
                 room["phase"] = "waiting_track"
             self._record(room, token, "连接成功，加入了房间")
