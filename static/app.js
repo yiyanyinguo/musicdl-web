@@ -33,6 +33,8 @@
     homeMode: null,
     homeMood: "",
     taste: loadTaste(),
+    mineView: "overview",
+    profile: loadProfile(),
   };
 
   const library = loadLibrary();
@@ -45,6 +47,50 @@
     focus: { label: "专注听", query: "学习专注音乐" },
     chill: { label: "放松一下", query: "lofi 放松音乐" },
   };
+  function loadProfile() {
+    try { return JSON.parse(localStorage.getItem("musicdl_profile_v1") || "{}"); } catch (_) { return {}; }
+  }
+  function saveProfile() {
+    try { localStorage.setItem("musicdl_profile_v1", JSON.stringify(state.profile)); } catch (_) {}
+    renderProfileAvatar();
+  }
+  function renderProfileAvatar() {
+    const img = $("#mine-avatar");
+    const placeholder = $("#mine-avatar-placeholder");
+    const tabAvatar = $("#tab-avatar");
+    const src = state.profile.avatar || "";
+    if (img) { img.src = src; img.hidden = !src; }
+    if (placeholder) placeholder.hidden = !!src;
+    if (tabAvatar) {
+      tabAvatar.innerHTML = src ? `<img src="${src}" alt="" />` : "♪";
+      tabAvatar.classList.toggle("has-avatar", !!src);
+    }
+  }
+  function renderMinePage() {
+    state.mineView = "overview";
+    $("#mine-fav-count").textContent = `${library.favorites.length} 首`;
+    renderProfileAvatar();
+    renderMinePlaylists();
+  }
+  function renderMinePlaylists() {
+    const grid = $("#mine-playlist-grid");
+    if (!grid) return;
+    grid.innerHTML = "";
+    if (!library.playlists.length) {
+      grid.innerHTML = `<div class="mine-empty">还没有自建歌单，点「新建」开始整理喜欢的音乐。</div>`;
+      return;
+    }
+    for (const pl of library.playlists) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "mine-collection";
+      card.innerHTML = `<span class="mine-collection-cover mine-playlist-cover">♫</span><span class="mine-collection-copy"><strong class="mine-pl-name"></strong><small>${(pl.tracks || []).length} 首</small></span><span class="mine-arrow">›</span>`;
+      card.querySelector(".mine-pl-name").textContent = pl.name;
+      card.addEventListener("click", () => { state.activePlaylistId = pl.id; showPage("playlist-detail", { title: pl.name }); });
+      grid.appendChild(card);
+    }
+  }
+
   function loadTaste() {
     try { return JSON.parse(localStorage.getItem("musicdl_taste_v1") || "{}"); } catch (_) { return {}; }
   }
@@ -179,6 +225,7 @@
         updated: Date.now(),
       })
     );
+    if (state.page === "mine") renderMinePage();
     // best-effort server sync
     fetch("/api/library", {
       method: "PUT",
@@ -249,6 +296,7 @@
     saveLibrary();
     updateFavButton();
     if (state.page === "fav") renderFavPage();
+    if (state.page === "mine") renderMinePage();
     refreshVisibleRows();
   }
 
@@ -343,15 +391,17 @@
     $$(".page").forEach((p) => {
       p.hidden = p.dataset.page !== name;
     });
-    $$(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name || (name === "playlist-detail" && t.dataset.tab === "playlists")));
+    $$(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name || ((name === "fav" || name === "playlists" || name === "playlist-detail") && t.dataset.tab === "mine")));
     const titles = {
       search: "搜索",
       fav: "收藏",
       playlists: "歌单",
       "playlist-detail": opts.title || "歌单",
+      mine: "我的",
     };
     els.pageTitle.textContent = titles[name] || "音乐";
     if (name === "fav") renderFavPage();
+    if (name === "mine") renderMinePage();
     if (name === "playlists") renderPlaylistsPage();
     if (name === "playlist-detail") renderPlaylistDetail();
   }
@@ -1435,6 +1485,39 @@
   $$(".tab").forEach((tab) => {
     tab.addEventListener("click", () => showPage(tab.dataset.tab));
   });
+  $("#mine-favorites").addEventListener("click", () => showPage("fav"));
+  $("#mine-create-playlist").addEventListener("click", () => {
+    const name = prompt("歌单名称", "我的歌单");
+    if (name === null) return;
+    const pl = createPlaylist(name.trim() || "我的歌单");
+    renderMinePlaylists();
+    toast(`已创建「${pl.name}」`);
+  });
+  $("#mine-avatar-input").addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { toast("请选择图片文件"); e.target.value = ""; return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        const scale = Math.min(1, 512 / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+        state.profile.avatar = canvas.toDataURL("image/jpeg", 0.78);
+        try { saveProfile(); toast("头像已更新"); }
+        catch (_) { toast("头像保存失败，请换张图片试试"); }
+        e.target.value = "";
+      };
+      image.onerror = () => { toast("头像图片无法读取"); e.target.value = ""; };
+      image.src = String(reader.result || "");
+    };
+    reader.onerror = () => { toast("头像读取失败"); e.target.value = ""; };
+    reader.readAsDataURL(file);
+  });
+
 
   $("#btn-play-all-search").addEventListener("click", () => {
     const list = sortByQuality([...state.searchTracks.values()]);
@@ -1458,7 +1541,8 @@
     toast(`已创建「${pl.name}」`);
     renderPlaylistsPage();
   });
-  $("#btn-back-playlists").addEventListener("click", () => showPage("playlists"));
+  $("#btn-back-playlists").addEventListener("click", () => showPage("mine"));
+  $("#btn-back-mine-fav").addEventListener("click", () => showPage("mine"));
   $("#btn-rename-pl").addEventListener("click", () => {
     const pl = getActivePlaylist();
     if (!pl) return;
@@ -1477,7 +1561,7 @@
     library.playlists = library.playlists.filter((p) => p.id !== pl.id);
     saveLibrary();
     state.activePlaylistId = null;
-    showPage("playlists");
+    showPage("mine");
     toast("已删除");
   });
 
@@ -1548,6 +1632,7 @@
     .catch(() => {});
 
   setupMediaSession();
+  renderProfileAvatar();
 
   loadSources().catch((e) => {
     console.error(e);
