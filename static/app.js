@@ -1757,40 +1757,21 @@
       .catch(() => {});
   }
 
-  /* ---------- 添加到主屏幕引导 ---------- */
+  /* ---------- 装到主屏幕（右上角常驻图标） ---------- */
   let deferredInstallPrompt = null;
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
-    setupInstallCard();
   });
   window.addEventListener("appinstalled", () => {
-    const card = $("#install-card");
-    if (card) card.hidden = true;
-    try { localStorage.setItem("musicdl_install_dismissed", "1"); } catch (_) {}
+    const b = $("#btn-install");
+    if (b) b.hidden = true;
   });
-  function setupInstallCard() {
-    const card = $("#install-card");
-    if (!card) return;
+  function setupInstallButton() {
+    const btn = $("#btn-install");
+    if (!btn) return;
     const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-    if (standalone) { card.hidden = true; return; }
-    let dismissed = false;
-    try { dismissed = !!localStorage.getItem("musicdl_install_dismissed"); } catch (_) {}
-    if (dismissed) { card.hidden = true; return; }
-    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent || "");
-    const iosText = $("#install-text-ios");
-    const installBtn = $("#btn-install-app");
-    if (deferredInstallPrompt) {
-      if (iosText) iosText.hidden = true;
-      if (installBtn) installBtn.hidden = false;
-      card.hidden = false;
-    } else if (ios) {
-      if (iosText) iosText.hidden = false;
-      if (installBtn) installBtn.hidden = true;
-      card.hidden = false;
-    } else {
-      card.hidden = true;
-    }
+    btn.hidden = standalone;
   }
 
   function updateFavButton() {
@@ -2085,19 +2066,20 @@
   bindSeek(els.progressTrack);
   bindSeek(els.progressTrackBig);
   preloadCache();
-  setupInstallCard();
+  setupInstallButton();
   $("#sheet-tab-player").addEventListener("click", () => setSheetView("player"));
   $("#sheet-tab-lyrics").addEventListener("click", () => setSheetView("lyrics"));
-  $("#btn-install-close").addEventListener("click", () => {
-    $("#install-card").hidden = true;
-    try { localStorage.setItem("musicdl_install_dismissed", "1"); } catch (_) {}
-  });
-  $("#btn-install-app").addEventListener("click", async () => {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    try { await deferredInstallPrompt.userChoice; } catch (_) {}
-    deferredInstallPrompt = null;
-    $("#install-card").hidden = true;
+  $("#btn-install").addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      try { await deferredInstallPrompt.userChoice; } catch (_) {}
+      deferredInstallPrompt = null;
+      return;
+    }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent || "");
+    $("#install-steps-ios").hidden = !ios;
+    $("#install-steps-android").hidden = ios;
+    $("#install-dialog").showModal();
   });
   updateModeUI();
 

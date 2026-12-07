@@ -10,7 +10,7 @@
   <title>音乐</title>
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
   <link rel="manifest" href="/static/manifest.webmanifest" />
-  <link rel="stylesheet" href="/static/style.css?v=21" />
+  <link rel="stylesheet" href="/static/style.css?v=22" />
 </head>
 <body>
   <div class="app" id="app">
@@ -24,6 +24,9 @@
         </button>
         <button type="button" id="btn-files" class="icon-btn" title="已下载" aria-label="已下载">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+        <button type="button" id="btn-install" class="icon-btn" title="装到主屏幕" aria-label="装到主屏幕">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="7" x2="12" y2="13"/><polyline points="9.2 10.6 12 13.4 14.8 10.6"/></svg>
         </button>
         </div>
       </div>
@@ -40,12 +43,6 @@
     </header>
 
     <section class="page page-search" data-page="search">
-      <div class="install-card" id="install-card" hidden>
-        <button type="button" class="install-close" id="btn-install-close" aria-label="关闭">✕</button>
-        <div class="install-title">把「音乐」装到主屏幕</div>
-        <p class="install-text" id="install-text-ios" hidden>点浏览器底部的<strong>分享</strong>按钮，再选<strong>「添加到主屏幕」</strong>，桌面上就会多一个音乐图标，收藏的歌也会存在里面。</p>
-        <button type="button" class="install-btn" id="btn-install-app" hidden>安装到主屏幕</button>
-      </div>
       <section class="music-home" id="music-home">
         <div class="home-welcome"><div><span class="home-kicker">GOOD MUSIC, GOOD MOOD</span><h2>今天，想听什么？</h2><p>从熟悉的风格开始，发现下一首喜欢的歌。</p></div><div class="home-orbit" aria-hidden="true"><span>♫</span></div></div>
         <section class="daily-pick">
@@ -321,6 +318,28 @@
     <ul id="files-list" class="files-list"></ul>
   </dialog>
 
+  <dialog id="install-dialog">
+    <form method="dialog" class="dlg-head">
+      <h3>装到主屏幕</h3>
+      <button value="close" class="ghost">关闭</button>
+    </form>
+    <div id="install-steps-ios">
+      <ol class="install-steps">
+        <li>用 <strong>Safari</strong> 打开这个网站</li>
+        <li>点浏览器底部的<strong>分享</strong>按钮</li>
+        <li>往下找到<strong>「添加到主屏幕」</strong>，点右上角<strong>「添加」</strong></li>
+      </ol>
+    </div>
+    <div id="install-steps-android" hidden>
+      <ol class="install-steps">
+        <li>用 <strong>Chrome</strong> 打开这个网站</li>
+        <li>点右上角的<strong>⋮ 菜单</strong></li>
+        <li>选<strong>「安装应用」</strong>或<strong>「添加到主屏幕」</strong>，点「安装」确认</li>
+      </ol>
+    </div>
+    <p class="hint">装好后从桌面图标打开，收藏的歌会缓存在这个应用里。</p>
+  </dialog>
+
   <dialog id="add-pl-dialog">
     <form method="dialog" class="dlg-head">
       <h3>加入歌单</h3>
@@ -340,6 +359,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="/static/app.js?v=21"></script>
+  <script src="/static/app.js?v=22"></script>
 </body>
 </html>

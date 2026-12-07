@@ -496,3 +496,5 @@ body.has-now { padding-bottom: calc(var(--now-h) + var(--tab-h) + var(--safe-b) 
 .install-text strong{color:var(--text)}
 .install-btn{margin-top:10px;padding:9px 18px;border:none;border-radius:999px;background:var(--accent);color:#fff;font-weight:700;font-size:.86rem;cursor:pointer}
 .install-close{position:absolute;top:8px;right:8px;width:30px;height:30px;border:none;border-radius:50%;background:transparent;color:var(--muted);font-size:.85rem;cursor:pointer}
+.install-steps{margin:6px 0 10px;padding-left:22px;line-height:1.9;font-size:.92rem}
+.install-steps strong{color:var(--accent)}
