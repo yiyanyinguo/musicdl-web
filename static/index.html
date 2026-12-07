@@ -10,7 +10,7 @@
   <title>音乐</title>
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
   <link rel="manifest" href="/static/manifest.webmanifest" />
-  <link rel="stylesheet" href="/static/style.css?v=6" />
+  <link rel="stylesheet" href="/static/style.css?v=7" />
 </head>
 <body>
   <div class="app" id="app">
@@ -89,6 +89,18 @@
       </div>
       <main id="pl-detail-list" class="track-list"></main>
     </section>
+  </div>
+
+  <div id="room-presence" class="room-presence" hidden aria-live="polite" aria-label="一起听状态">
+    <div class="room-presence-avatars">
+      <div class="room-person"><span class="room-avatar host" id="room-avatar-host">♪</span><span class="room-person-name">房主</span></div>
+      <div class="room-avatar-link" aria-hidden="true"></div>
+      <div class="room-person"><span class="room-avatar guest" id="room-avatar-guest">♫</span><span class="room-person-name">好友</span></div>
+    </div>
+    <div class="room-bubbles">
+      <div class="room-bubble" id="room-bubble-host">正在连接…</div>
+      <div class="room-bubble" id="room-bubble-guest">等待好友加入</div>
+    </div>
   </div>
 
   <!-- Spotify-style mini player: cover | meta | prev | ONE play/pause | next -->
@@ -255,6 +267,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="/static/app.js?v=6"></script>
+  <script src="/static/app.js?v=7"></script>
 </body>
 </html>

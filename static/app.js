@@ -811,10 +811,37 @@
     if (el) el.textContent = text;
   }
 
+  function renderRoomPresence(data) {
+    const panel = $("#room-presence");
+    if (!panel || !state.room) return;
+    panel.hidden = false;
+    const statuses = Object.fromEntries((data.member_status || []).map((m) => [m.role, m.connected]));
+    const events = data.events || [];
+    for (const role of ["host", "guest"]) {
+      const avatar = $(`#room-avatar-${role}`);
+      const bubble = $(`#room-bubble-${role}`);
+      if (!avatar || !bubble) continue;
+      const connected = statuses[role] === true;
+      avatar.classList.toggle("offline", !connected);
+      const lastEvent = [...events].reverse().find((event) => event.role === role);
+      if (!connected) {
+        bubble.textContent = data.members < 2 && role === "guest" ? "等待好友加入" : "正在连接…";
+      } else if (lastEvent) {
+        bubble.textContent = lastEvent.text;
+      } else {
+        bubble.textContent = "连接成功";
+      }
+      bubble.classList.toggle("host", role === "host");
+      bubble.classList.toggle("guest", role === "guest");
+      avatar.title = connected ? "连接成功" : "正在连接";
+    }
+  }
+
   async function roomPollOnce() {
     if (!state.room || state.roomApplying) return;
     try {
       const data = await roomRequest("");
+      renderRoomPresence(data);
       const oldRevision = state.room.revision;
       state.room.revision = data.revision;
       state.room.phase = data.phase;
@@ -827,6 +854,7 @@
         return;
       }
       if (data.phase === "starting" && data.start_at_ms) {
+        if (Number.isFinite(Number(data.position))) els.audio.currentTime = Number(data.position);
         if (Date.now() >= data.start_at_ms && els.audio.paused && state.room.playingRevision !== data.revision) {
           state.room.playingRevision = data.revision;
           state.roomApplying = true;
@@ -834,14 +862,14 @@
           finally { state.roomApplying = false; }
           return;
         }
-        setRoomStatus("双方已加载，马上一起播放…");
+        setRoomStatus("双方已准备，马上一起播放…");
         return;
       }
       if (data.phase === "paused") {
         if (!els.audio.paused) els.audio.pause();
         if (Number.isFinite(Number(data.position))) els.audio.currentTime = Number(data.position);
         state.room.playingRevision = null;
-        setRoomStatus("房间已暂停；点击播放可申请双方恢复");
+        setRoomStatus("房间已暂停；任一方点播放即可让双方恢复");
       } else if (data.phase === "playing") {
         if (els.audio.paused && state.room.playingRevision !== data.revision) {
           state.room.playingRevision = data.revision;
@@ -947,6 +975,8 @@
     localStorage.setItem("musicdl_room", JSON.stringify(state.room));
     $("#room-code-display").textContent = state.room.code;
     $("#room-controls").hidden = false;
+    $("#room-presence").hidden = false;
+    renderRoomPresence({ members: 1, member_status: [{ role: "host", connected: true }], events: [] });
     $("#room-entry").hidden = true;
     els.roomDialog.showModal();
     if (state.roomPoll) clearInterval(state.roomPoll);
@@ -961,6 +991,7 @@
     state.room = null;
     localStorage.removeItem("musicdl_room");
     $("#room-controls").hidden = true;
+    $("#room-presence").hidden = true;
     $("#room-entry").hidden = false;
     setRoomStatus("未加入听歌房");
   }
@@ -1130,7 +1161,7 @@
     const a = els.audio;
     if (state.room) {
       if (!a.paused) { a.pause(); roomRequest("/pause", "POST", { position: a.currentTime }).then((d) => { state.room.phase = d.phase; state.room.playingRevision = null; setRoomStatus("已暂停；另一位也需准备恢复"); }).catch((e) => setRoomStatus(e.message)); }
-      else if (state.room.phase === "paused") { roomRequest("/resume-ready", "POST", { revision: state.room.revision, position: a.currentTime }).then((d) => setRoomStatus(d.phase === "starting" ? "双方已准备，马上恢复" : "你已准备恢复，等待另一位")).catch((e) => setRoomStatus(e.message)); }
+      else if (state.room.phase === "paused") { roomRequest("/resume-ready", "POST", { revision: state.room.revision }).then((d) => { state.room.phase = d.phase; setRoomStatus("已发起共同恢复，马上继续播放"); }).catch((e) => setRoomStatus(e.message)); }
       else if (state.room.phase === "playing") { a.play().catch(() => {}); }
       return;
     }
