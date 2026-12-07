@@ -10,7 +10,7 @@
   <title>音乐</title>
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
   <link rel="manifest" href="/static/manifest.webmanifest" />
-  <link rel="stylesheet" href="/static/style.css?v=9" />
+  <link rel="stylesheet" href="/static/style.css?v=10" />
 </head>
 <body>
   <div class="app" id="app">
@@ -74,7 +74,27 @@
       </main>
     </section>
 
+    <section class="page page-mine" data-page="mine" hidden>
+      <section class="mine-profile">
+        <label class="mine-avatar-wrap" for="mine-avatar-input" title="点击更换头像">
+          <img id="mine-avatar" alt="我的头像" hidden />
+          <span id="mine-avatar-placeholder" class="mine-avatar-placeholder">♪</span>
+          <span class="mine-avatar-edit">＋</span>
+        </label>
+        <input id="mine-avatar-input" type="file" accept="image/*" hidden />
+        <div class="mine-profile-copy"><span class="home-kicker">YOUR MUSIC SPACE</span><h2>我的音乐</h2><p>收藏和自建歌单都在这里</p></div>
+      </section>
+      <section class="mine-library">
+        <button type="button" class="mine-collection" id="mine-favorites">
+          <span class="mine-collection-cover mine-heart">♥</span><span class="mine-collection-copy"><strong>我喜欢的</strong><small id="mine-fav-count">0 首</small></span><span class="mine-arrow">›</span>
+        </button>
+        <div class="mine-section-head"><div><span class="home-kicker">YOUR PLAYLISTS</span><h3>我的歌单</h3></div><button type="button" class="mine-create" id="mine-create-playlist">＋ 新建</button></div>
+        <div id="mine-playlist-grid" class="mine-playlist-grid"></div>
+      </section>
+    </section>
+
     <section class="page page-fav" data-page="fav" hidden>
+      <div class="detail-head"><button type="button" class="text-btn" id="btn-back-mine-fav">← 我的</button></div>
       <div class="list-actions">
         <button type="button" class="sp-playall" id="btn-play-all-fav">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -94,7 +114,7 @@
 
     <section class="page page-playlist-detail" data-page="playlist-detail" hidden>
       <div class="detail-head">
-        <button type="button" class="text-btn" id="btn-back-playlists">← 返回</button>
+        <button type="button" class="text-btn" id="btn-back-playlists">← 我的</button>
         <div class="detail-actions">
           <button type="button" class="text-btn" id="btn-rename-pl">重命名</button>
           <button type="button" class="text-btn danger" id="btn-delete-pl">删除</button>
@@ -163,13 +183,9 @@
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
       <span>发现</span>
     </button>
-    <button type="button" class="tab" data-tab="fav">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
-      <span>收藏</span>
-    </button>
-    <button type="button" class="tab" data-tab="playlists">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-      <span>歌单</span>
+    <button type="button" class="tab" data-tab="mine">
+      <span class="tab-avatar" id="tab-avatar">♪</span>
+      <span>我的</span>
     </button>
   </nav>
 
@@ -288,6 +304,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="/static/app.js?v=9"></script>
+  <script src="/static/app.js?v=10"></script>
 </body>
 </html>
