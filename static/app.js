@@ -1454,6 +1454,7 @@
   });
 
   $("#btn-room").addEventListener("click", () => els.roomDialog.showModal());
+  $("#btn-room-bottom").addEventListener("click", () => els.roomDialog.showModal());
   $("#btn-daily").addEventListener("click", buildDailyMix);
   $$(".mood-card").forEach((card) => card.addEventListener("click", () => startMoodSearch(card.dataset.mood)));
   $("#btn-room-create").addEventListener("click", async () => { try { await createRoom(); } catch (e) { toast(e.message); } });
