@@ -26,6 +26,8 @@
     mode: localStorage.getItem(LS_MODE) || "sequential",
     seeking: false,
     recovering: false,
+    nowLocal: false,
+    skipLocalOnce: false,
     shuffleOrder: [],
     room: null,
     roomPoll: null,
@@ -345,9 +347,11 @@
     if (i >= 0) {
       library.favorites.splice(i, 1);
       toast("已取消收藏");
+      dropCachedTrack(t);
     } else {
       library.favorites.unshift(cloneTrack(t));
       toast("已加入收藏");
+      cacheFavoriteTrack(t);
     }
     saveLibrary();
     updateFavButton();
@@ -1315,12 +1319,16 @@
 
     updateFavButton();
     updateMediaSession(t);
-    els.audio.src = `/api/stream/${t.token}`;
+    const localUrl = (state.room || state.skipLocalOnce) ? "" : (cacheUrls.get(cacheKey(t)) || "");
+    state.skipLocalOnce = false;
+    state.nowLocal = !!localUrl;
+    els.audio.src = localUrl || `/api/stream/${t.token}`;
     els.audio.play().catch((err) => {
       if (err && err.name === "NotAllowedError") { setPlayingUI(false); return; }
       handlePlayFailure();
     });
     setPlayingUI(true);
+    if (localUrl) maybeUpgradeQuality(t);
 
     setSheetView("player");
     state.lyricLines = [];
@@ -1436,6 +1444,12 @@
      把收藏和歌单里存的那条也换成新 token，下次直接能播。 */
   function handlePlayFailure() {
     const t = state.queue[state.queueIndex];
+    if (state.nowLocal && t && !state.room) {
+      state.nowLocal = false;
+      els.audio.src = `/api/stream/${t.token}`;
+      els.audio.play().catch(() => handlePlayFailure());
+      return;
+    }
     const src = els.audio.src || "";
     if (state.room || !t || !t.token || !src.includes(`/api/stream/${t.token}`)) {
       if (!state.recovering) toast("播放出错，试试下一首或重新搜索");
@@ -1567,6 +1581,179 @@
       }
     }
     return false;
+  }
+
+  /* ---------- 收藏本地缓存 ----------
+     收藏时自动把这首歌下载一份普通音质存到手机本地（IndexedDB）。
+     之后播放收藏先播本地这份（秒开、不怕音源超时）；同时后台搜索，
+     找到更高音质且探活成功的音源后，在原进度无缝切换过去。
+     取消收藏时同步删掉本地这份。 */
+  const cacheUrls = new Map();
+  const cachingKeys = new Set();
+  const cacheDB = {
+    db: null,
+    open() {
+      if (this.db) return Promise.resolve(this.db);
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open("musicdl-cache", 1);
+        req.onupgradeneeded = () => { req.result.createObjectStore("songs"); };
+        req.onsuccess = () => { this.db = req.result; resolve(this.db); };
+        req.onerror = () => reject(req.error);
+      });
+    },
+    async get(k) {
+      try {
+        const db = await this.open();
+        return await new Promise((resolve) => {
+          const rq = db.transaction("songs").objectStore("songs").get(k);
+          rq.onsuccess = () => resolve(rq.result || null);
+          rq.onerror = () => resolve(null);
+        });
+      } catch (_) { return null; }
+    },
+    async put(k, blob) {
+      try {
+        const db = await this.open();
+        await new Promise((resolve) => {
+          const tx = db.transaction("songs", "readwrite");
+          tx.objectStore("songs").put(blob, k);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch (_) {}
+    },
+    async del(k) {
+      try {
+        const db = await this.open();
+        await new Promise((resolve) => {
+          const tx = db.transaction("songs", "readwrite");
+          tx.objectStore("songs").delete(k);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch (_) {}
+    },
+  };
+  function cacheKey(t) {
+    if (!t) return "";
+    return `${normText(t.song_name)}|${normText(t.singers)}|${t.source_id || t.source || ""}`;
+  }
+  async function preloadCache() {
+    for (const fav of library.favorites) {
+      const k = cacheKey(fav);
+      if (!k || cacheUrls.has(k)) continue;
+      const blob = await cacheDB.get(k);
+      if (blob) cacheUrls.set(k, URL.createObjectURL(blob));
+    }
+  }
+  function downloadBlob(token) {
+    if (!token) return Promise.resolve(null);
+    return fetch("/api/download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d.download_id) throw new Error("no download id");
+        return new Promise((resolve, reject) => {
+          const es = new EventSource(`/api/download/${d.download_id}/progress`);
+          const timer = setTimeout(() => { try { es.close(); } catch (_) {} reject(new Error("timeout")); }, 120000);
+          es.addEventListener("progress", (ev) => {
+            let p;
+            try { p = JSON.parse(ev.data); } catch (_) { return; }
+            if (p.status === "error") {
+              clearTimeout(timer);
+              try { es.close(); } catch (_) {}
+              reject(new Error(p.message || "download error"));
+            } else if (p.status === "done") {
+              clearTimeout(timer);
+              try { es.close(); } catch (_) {}
+              fetch(`/api/file/${d.download_id}`).then((r) => r.blob()).then(resolve).catch(reject);
+            }
+          });
+        });
+      });
+  }
+  async function cacheFavoriteTrack(t) {
+    const k = cacheKey(t);
+    if (!k || cachingKeys.has(k) || cacheUrls.has(k)) return;
+    cachingKeys.add(k);
+    try {
+      const existing = await cacheDB.get(k);
+      if (existing) {
+        cacheUrls.set(k, URL.createObjectURL(existing));
+        return;
+      }
+      let blob = await downloadBlob(t.token).catch(() => null);
+      if (!blob) {
+        const cands = await collectCandidates(t).catch(() => []);
+        if (cands.length) blob = await downloadBlob(cands[0].token).catch(() => null);
+      }
+      if (blob) {
+        await cacheDB.put(k, blob);
+        cacheUrls.set(k, URL.createObjectURL(blob));
+        toast(`《${t.song_name || "歌曲"}》已缓存到本地，收藏里可直接播`);
+      }
+    } finally {
+      cachingKeys.delete(k);
+    }
+  }
+  function dropCachedTrack(t) {
+    const k = cacheKey(t);
+    if (!k) return;
+    if (cacheUrls.has(k)) {
+      URL.revokeObjectURL(cacheUrls.get(k));
+      cacheUrls.delete(k);
+    }
+    cacheDB.del(k);
+  }
+  function maybeUpgradeQuality(t) {
+    if (t._upgraded) return;
+    t._upgraded = true;
+    collectCandidates(t)
+      .then(async (cands) => {
+        if (!cands.length) return;
+        if (state.room || !state.nowLocal || state.queue[state.queueIndex] !== t) return;
+        const best = sortByQuality(cands.slice())[0];
+        if (!best || !best.token || best.token === t.token) return;
+        try {
+          const probe = await fetch(`/api/stream/${best.token}`, { headers: { Range: "bytes=0-1" } });
+          if (!probe.ok && probe.status !== 206) return;
+          if (probe.body) probe.body.cancel().catch(() => {});
+        } catch (_) { return; }
+        if (state.room || !state.nowLocal || state.queue[state.queueIndex] !== t) return;
+        const pos = els.audio.currentTime || 0;
+        const wasPlaying = !els.audio.paused;
+        const oldIdentity = cloneTrack(t);
+        const mood = t._mood;
+        Object.assign(t, cloneTrack(best));
+        t._mood = mood;
+        t._upgraded = true;
+        patchStoredTrack(oldIdentity, t);
+        const oldK = cacheKey(oldIdentity);
+        const newK = cacheKey(t);
+        if (oldK !== newK) {
+          const blob = await cacheDB.get(oldK);
+          if (blob) {
+            await cacheDB.put(newK, blob);
+            await cacheDB.del(oldK);
+            const u = cacheUrls.get(oldK);
+            if (u) { cacheUrls.delete(oldK); cacheUrls.set(newK, u); }
+          }
+        }
+        state.nowLocal = false;
+        state.skipLocalOnce = true;
+        playCurrent();
+        const seekBack = () => {
+          try { els.audio.currentTime = pos; } catch (_) {}
+          if (wasPlaying) els.audio.play().catch(() => {});
+        };
+        if (els.audio.readyState >= 1) seekBack();
+        else els.audio.addEventListener("loadedmetadata", seekBack, { once: true });
+        toast(`已切换到更高音质：${t.source_label || t.source || "其他音源"}`);
+      })
+      .catch(() => {});
   }
 
   function updateFavButton() {
@@ -1860,6 +2047,7 @@
 
   bindSeek(els.progressTrack);
   bindSeek(els.progressTrackBig);
+  preloadCache();
   $("#sheet-tab-player").addEventListener("click", () => setSheetView("player"));
   $("#sheet-tab-lyrics").addEventListener("click", () => setSheetView("lyrics"));
   updateModeUI();
