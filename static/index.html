@@ -10,7 +10,7 @@
   <title>音乐</title>
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" />
   <link rel="manifest" href="/static/manifest.webmanifest" />
-  <link rel="stylesheet" href="/static/style.css?v=13" />
+  <link rel="stylesheet" href="/static/style.css?v=14" />
 </head>
 <body>
   <div class="app" id="app">
@@ -110,6 +110,19 @@
         <div class="room-join-row"><input id="room-code-input" maxlength="8" placeholder="输入 8 位房间码" autocomplete="off" /><button type="button" id="btn-room-join" class="chip-btn">加入房间</button></div>
         <p class="muted small">把房间码分享给好友，加入后即可一起听歌。</p>
       </section>
+    </section>
+
+    <section class="page page-mood" data-page="mood" hidden>
+      <div class="detail-head"><button type="button" class="text-btn" id="btn-back-mood">← 发现</button></div>
+      <div class="mood-hero"><span class="home-kicker">MOOD PLAYLIST</span><h2 class="detail-title" id="mood-title">emo 时刻</h2><p class="muted" id="mood-subtitle"></p></div>
+      <div class="list-actions">
+        <button type="button" class="sp-playall" id="btn-play-all-mood">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          播放全部
+        </button>
+        <span class="muted" id="mood-count"></span>
+      </div>
+      <main id="mood-list" class="track-list"></main>
     </section>
 
     <section class="page page-fav" data-page="fav" hidden>
@@ -302,6 +315,6 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="/static/app.js?v=13"></script>
+  <script src="/static/app.js?v=14"></script>
 </body>
 </html>

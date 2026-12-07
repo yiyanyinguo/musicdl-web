@@ -32,6 +32,8 @@
     homeTracks: [],
     homeMode: null,
     homeMood: "",
+    moodTracks: [],
+    moodActive: "",
     taste: loadTaste(),
     mineView: "overview",
     profile: loadProfile(),
@@ -40,12 +42,12 @@
   const library = loadLibrary();
 
   const MOODS = {
-    emo: { label: "emo 时刻", query: "emo 情绪歌曲" },
-    game: { label: "游戏时刻", query: "游戏BGM 游戏背景音乐" },
-    calm: { label: "轻音乐", query: "轻音乐 纯音乐" },
-    noise: { label: "白噪音", query: "白噪音 雨声 海浪" },
-    focus: { label: "专注听", query: "学习专注音乐" },
-    chill: { label: "放松一下", query: "lofi 放松音乐" },
+    emo: { label: "emo 时刻", query: "emo 情绪歌曲", hint: "容易让人 emo 的歌，都在这一页" },
+    game: { label: "游戏时刻", query: "游戏BGM 游戏背景音乐", hint: "打游戏时燃起来的那些 BGM" },
+    calm: { label: "轻音乐", query: "轻音乐 纯音乐", hint: "轻一点，慢一点" },
+    noise: { label: "白噪音", query: "白噪音 雨声 海浪", hint: "雨声、海浪和风声，陪你安静下来" },
+    focus: { label: "专注听", query: "学习专注音乐", hint: "陪你把手头的事做完" },
+    chill: { label: "放松一下", query: "lofi 放松音乐", hint: "松口气，不赶时间" },
   };
   function loadProfile() {
     try { return JSON.parse(localStorage.getItem("musicdl_profile_v1") || "{}"); } catch (_) { return {}; }
@@ -133,23 +135,27 @@
     const emptyMsg = state.searching && state.homeMode ? "正在搜索，歌曲会陆续出现…" : "还没有搜到歌曲，试试其他音乐来源";
     renderTrackList(box, tracks, emptyMsg);
   }
-  function startMoodSearch(mood) {
+  function renderMoodTracks() {
+    const box = $("#mood-list");
+    if (!box) return;
+    const tracks = state.moodTracks.slice(0, 50);
+    const count = $("#mood-count");
+    if (count) count.textContent = tracks.length ? `${tracks.length} 首` : "";
+    const emptyMsg = state.searching ? "正在搜索，歌曲会陆续出现…" : "还没有搜到歌曲，换个心情试试";
+    renderTrackList(box, tracks, emptyMsg);
+  }
+  function openMoodPage(mood) {
     const item = MOODS[mood];
     if (!item) return;
     state.taste[mood] = (state.taste[mood] || 0) + 1;
-    state.homeMood = mood;
-    state.homeMode = "mood";
-    state.homeTracks = [];
     saveTaste();
-    showPage("search");
-    $("#daily-results").hidden = false;
-    search(item.query, { home: true, mood, seen: new Set() });
-    renderDailyTracks();
-    toast(`正在为你找「${item.label}」的歌，往下看…`);
-    requestAnimationFrame(() => {
-      const section = $("#daily-results");
-      if (section) section.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
+    state.moodActive = mood;
+    state.moodTracks = [];
+    $("#mood-title").textContent = item.label;
+    $("#mood-subtitle").textContent = item.hint || "";
+    showPage("mood", { title: item.label });
+    search(item.query, { moodPage: true, mood, seen: new Set() });
+    renderMoodTracks();
   }
   async function buildDailyMix() {
     state.homeMode = "daily";
@@ -419,12 +425,13 @@
     $$(".page").forEach((p) => {
       p.hidden = p.dataset.page !== name;
     });
-    $$(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name || ((name === "fav" || name === "playlists" || name === "playlist-detail") && t.dataset.tab === "mine")));
+    $$(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name || ((name === "fav" || name === "playlists" || name === "playlist-detail") && t.dataset.tab === "mine") || (name === "mood" && t.dataset.tab === "search")));
     const titles = {
       search: "发现",
       fav: "我喜欢的",
       playlists: "我的歌单",
       "playlist-detail": opts.title || "歌单",
+      mood: opts.title || "心情歌单",
       mine: "我的",
       room: "一起听",
     };
@@ -577,19 +584,20 @@
       return;
     }
     state.searching = true;
-    if (!opts.home) {
+    const quiet = !!(opts.home || opts.moodPage);
+    if (!quiet) {
       state.homeMode = null;
       $("#daily-results").hidden = true;
       els.searchResults.hidden = false;
     }
     state.searchTracks.clear();
-    els.searchActions.hidden = !!opts.home;
+    els.searchActions.hidden = quiet;
     els.resultCount.textContent = "";
-    els.metaBar.hidden = !!opts.home;
-    els.searchResults.hidden = !!opts.home;
+    els.metaBar.hidden = quiet;
+    els.searchResults.hidden = quiet;
     els.metaText.textContent = `正在搜索「${q}」…`;
     els.sourceChips.innerHTML = "";
-    if (!opts.home) els.searchResults.innerHTML = `<div class="empty-state"><div class="empty-icon">♪</div><p>搜索中，结果会陆续出现…</p></div>`;
+    if (!quiet) els.searchResults.innerHTML = `<div class="empty-state"><div class="empty-icon">♪</div><p>搜索中，结果会陆续出现…</p></div>`;
 
     const url = `/api/search?q=${encodeURIComponent(q)}&sources=${encodeURIComponent(sources.join(","))}`;
     const es = new EventSource(url);
@@ -615,13 +623,18 @@
       const t = JSON.parse(ev.data);
       if (state.searchTracks.has(t.token)) return;
       state.searchTracks.set(t.token, t);
-      if (opts.home) {
+      if (opts.home || opts.moodPage) {
         t._mood = opts.mood || "";
         const key = `${(t.song_name || "").toLocaleLowerCase()}|${(t.singers || "").toLocaleLowerCase()}`;
         if (!opts.seen || !opts.seen.has(key)) {
           if (opts.seen) opts.seen.add(key);
-          if (state.homeTracks.length < 30) state.homeTracks.push(t);
-          renderDailyTracks();
+          if (opts.moodPage) {
+            if (state.moodTracks.length < 50) state.moodTracks.push(t);
+            renderMoodTracks();
+          } else {
+            if (state.homeTracks.length < 30) state.homeTracks.push(t);
+            renderDailyTracks();
+          }
         }
       } else scheduleSearchRender();
       els.resultCount.textContent = `${state.searchTracks.size} 首`;
@@ -649,7 +662,11 @@
         searchRenderTimer = null;
       }
       const list = sortByQuality([...state.searchTracks.values()]);
-      if (!opts.home) renderTrackList(els.searchResults, list, "没有找到结果，换个关键词或音源试试");
+      if (opts.moodPage) {
+        state.moodTracks = sortByQuality(state.moodTracks).slice(0, 50);
+        renderMoodTracks();
+      }
+      else if (!opts.home) renderTrackList(els.searchResults, list, "没有找到结果，换个关键词或音源试试");
       else {
         const ranked = sortByQuality(state.homeTracks);
         state.homeTracks = ranked.slice(0, 30);
@@ -666,6 +683,10 @@
       state.es = null;
       els.metaText.textContent = "连接中断，已显示收到的结果";
       const list = sortByQuality([...state.searchTracks.values()]);
+      if (opts.moodPage) {
+        renderMoodTracks();
+        return;
+      }
       if (opts.home) {
         els.metaText.textContent = "推荐搜索已结束；结果可能不完整";
         if (typeof opts.done === "function") opts.done();
@@ -1506,7 +1527,12 @@
 
   $("#btn-room").addEventListener("click", () => showPage("room"));
   $("#btn-daily").addEventListener("click", buildDailyMix);
-  $$(".mood-card").forEach((card) => card.addEventListener("click", () => startMoodSearch(card.dataset.mood)));
+  $$(".mood-card").forEach((card) => card.addEventListener("click", () => openMoodPage(card.dataset.mood)));
+  $("#btn-back-mood").addEventListener("click", () => showPage("search"));
+  $("#btn-play-all-mood").addEventListener("click", () => {
+    if (!state.moodTracks.length) return toast("歌单还是空的");
+    playFromList(sortByQuality(state.moodTracks), 0);
+  });
   $("#btn-room-create").addEventListener("click", async () => { try { await createRoom(); } catch (e) { toast(e.message); } });
   $("#btn-room-join").addEventListener("click", async () => { try { await joinRoom($("#room-code-input").value.trim().toUpperCase()); } catch (e) { toast(e.message); } });
   $("#btn-room-leave").addEventListener("click", leaveRoom);
