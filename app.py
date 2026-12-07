@@ -546,6 +546,79 @@ except Exception:
     pass
 
 
+# ---------------------------------------------------------------------------
+# 访问密码门（可选）：在部署环境变量里设置 MUSICDL_ACCESS_PASSWORD 后启用。
+# 密码不写进代码/仓库；未设置时不拦截（本地开发）。登录一次记住 90 天。
+# ---------------------------------------------------------------------------
+import hashlib as _hashlib
+import hmac as _hmac
+from datetime import timedelta as _timedelta
+
+from flask import redirect, session
+
+ACCESS_PASSWORD = os.environ.get("MUSICDL_ACCESS_PASSWORD", "")
+if ACCESS_PASSWORD:
+    app.secret_key = os.environ.get("MUSICDL_SECRET") or _hashlib.sha256(
+        ("musicdl-gate:" + ACCESS_PASSWORD).encode("utf-8")
+    ).hexdigest()
+    app.permanent_session_lifetime = _timedelta(days=90)
+
+_LOGIN_HTML = """<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音乐 · 需要密码</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#101613;color:#e8f0ea;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+form{width:min(320px,86vw);text-align:center}
+h1{font-size:1.5rem;margin:.2em 0 .1em}
+p{color:#9db3a4;margin:.2em 0 1em}
+.err{color:#ff8a7a}
+input{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid #2c3a31;background:#182019;color:#e8f0ea;font-size:1rem;outline:none}
+input:focus{border-color:#35c759}
+button{width:100%;margin-top:12px;padding:12px;border:0;border-radius:12px;background:#35c759;color:#08130b;font-size:1rem;font-weight:700}
+.note{font-size:.78rem;color:#5f7263}
+</style></head>
+<body>
+<form method="post" action="/login">
+  <h1>音乐</h1>
+  <p>输入访问密码</p>
+  {error}
+  <input type="password" name="password" autofocus autocomplete="current-password" placeholder="密码">
+  <button type="submit">进入</button>
+  <p class="note">登录一次，这台设备 90 天内不用再输。</p>
+</form>
+</body></html>"""
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if not ACCESS_PASSWORD:
+        return redirect("/")
+    if session.get("authed"):
+        return redirect("/")
+    if request.method == "POST":
+        pw = request.form.get("password", "")
+        if _hmac.compare_digest(pw, ACCESS_PASSWORD):
+            session.permanent = True
+            session["authed"] = True
+            return redirect("/")
+        return _LOGIN_HTML.replace("{error}", '<p class="err">密码不对，再试一次</p>'), 401
+    return _LOGIN_HTML.replace("{error}", "")
+
+
+@app.before_request
+def _access_gate():
+    if not ACCESS_PASSWORD:
+        return None
+    if request.path in ("/login", "/api/health"):
+        return None
+    if session.get("authed"):
+        return None
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "unauthorized"}), 401
+    return redirect("/login")
+
+
 @app.route("/")
 def index():
     return send_from_directory(STATIC_DIR, "index.html")
