@@ -1,13 +1,50 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#09090b">
-<title>听歌 · MusicDL</title><link rel="stylesheet" href="/static/style.css">
-</head><body>
-<header class="topbar"><div class="brand">♫ <span>听歌</span></div><button id="profile-button" class="avatar-button" aria-label="个人主页"><img id="avatar" src="/static/icon-192.png" alt="头像"></button></header>
-<main><section class="hero"><p class="eyebrow">为此刻挑一首</p><h1>今天想听什么？</h1><form id="search-form"><input id="search-input" placeholder="搜索歌曲、歌手…" autocomplete="off"><button aria-label="搜索">⌕</button></form></section>
-<section><div class="section-head"><h2>听歌模式</h2></div><nav id="categories" class="categories"></nav></section>
-<section><div class="section-head"><h2>每日推荐</h2><button id="together" class="together">一起听</button></div><div id="recommendations" class="songs"></div></section></main>
-<footer id="player" class="player"><div class="track"><b id="now-title">未在播放</b><small id="now-artist">选择一首歌开始</small></div><button id="play-toggle" aria-label="播放/暂停">▶</button></footer>
-<div id="profile-modal" class="modal"><div class="modal-card"><button id="close-profile" class="close">×</button><img class="profile-avatar" src="/static/icon-192.png" alt="头像"><h2>个人主页</h2><label class="upload">更换头像<input id="avatar-input" type="file" accept="image/*"></label><p>头像仅保存在当前设备</p></div></div><div id="toast" class="toast"></div>
-<script src="/static/app.js" defer></script></body></html>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101114"><title>回声 · 音乐</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#home"><span class="brand-mark">♫</span><span>回声<small>MUSIC PLAYER</small></span></a>
+      <div class="side-label">音乐库</div>
+      <button class="nav-item active" data-view="home"><span>⌂</span>发现</button>
+      <button class="nav-item" data-view="favorites"><span>♡</span>我喜欢的</button>
+      <button class="nav-item" data-view="playlists"><span>▤</span>我的歌单</button>
+      <button class="nav-item" id="room-open"><span>◎</span>一起听</button>
+      <div class="side-bottom"><button class="settings-link" id="settings-open">⚙　连接设置</button><p>音乐来源与版权由各平台提供</p></div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar"><div class="mobile-brand"><span class="brand-mark">♫</span>回声</div><div class="top-actions"><span class="connection-dot" id="connection-dot"></span><span id="connection-label">未连接</span><button class="icon-button" id="mobile-settings" aria-label="连接设置">⚙</button></div></header>
+      <section class="content">
+        <section class="hero" id="hero"><div class="hero-copy"><span class="eyebrow">YOUR MUSIC, YOUR MOMENT</span><h1>今天想听什么？<br><em>让音乐接住你。</em></h1><p>每日精选、情绪歌单和陪伴系声音，都在这里。</p></div><div class="hero-disc"><div class="disc-center">♫</div></div></section>
+        <section class="daily-banner" id="daily-banner"><div><span class="eyebrow">DAILY MIX · 每日精选</span><h2>每日推荐 <em>30</em> 首</h2><p id="daily-caption">根据你常听的风格，从已选音源里为你组合。</p></div><button id="load-daily">▶　听每日推荐</button></section>
+        <section class="genre-section" id="genre-section"><div class="genre-heading"><div><span class="eyebrow">MOOD &amp; MOMENT</span><h2>按心情和场景听</h2></div></div><div class="genre-grid">
+          <button class="genre-card genre-emo" data-mood="emo"><span>01 / FEEL</span><strong>emo 时刻</strong><small>允许情绪流动</small><b>↗</b></button>
+          <button class="genre-card genre-game" data-mood="game"><span>02 / GAME</span><strong>游戏时刻</strong><small>专注、战斗与探索</small><b>↗</b></button>
+          <button class="genre-card genre-calm" data-mood="calm"><span>03 / CALM</span><strong>轻音乐</strong><small>慢下来，松口气</small><b>↗</b></button>
+          <button class="genre-card genre-noise" data-mood="noise"><span>04 / AMBIENT</span><strong>白噪音</strong><small>雨声、海浪与环境音</small><b>↗</b></button>
+          <button class="genre-card genre-focus" data-mood="focus"><span>05 / FOCUS</span><strong>专注听</strong><small>给手头的事一点节奏</small><b>↗</b></button>
+          <button class="genre-card genre-chill" data-mood="chill"><span>06 / CHILL</span><strong>放松一下</strong><small>轻轻松松，不赶时间</small><b>↗</b></button>
+        </div></section>
+        <section class="search-wrap"><form id="search-form"><span class="search-icon">⌕</span><input id="search-input" type="search" placeholder="搜索歌曲、歌手或专辑" autocomplete="off"><button type="submit" id="search-button">搜索</button></form><div class="sources-row" id="sources-row"></div></section>
+        <section class="section-head"><div><span class="eyebrow" id="section-eyebrow">DAILY MIX</span><h2 id="section-title">今日为你挑选</h2></div><span class="result-count" id="result-count"></span></section>
+        <div class="notice" id="notice" hidden></div>
+        <section class="results" id="results"><div class="empty-state"><div class="empty-note">♫</div><h3>今天的 30 首，等你来点开</h3><p>点击「听每日推荐」，从已选音乐来源获取精选歌曲。</p></div></section>
+        <section class="playlist-view" id="playlist-view" hidden></section>
+      </section>
+    </main>
+    <div class="player-dock" id="player-dock"><div class="now-track" id="now-track"><div class="mini-cover"><span>♫</span></div><div class="track-copy"><strong>还没有播放歌曲</strong><small>搜索一首歌开始播放</small></div><button class="like-button" id="now-like" aria-label="收藏" disabled>♡</button></div><div class="dock-controls"><div class="transport"><button id="prev-button" aria-label="上一首">|‹</button><button class="play-button" id="play-button" aria-label="播放" disabled>▶</button><button id="next-button" aria-label="下一首">›|</button></div><div class="progress-row"><span id="current-time">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="播放进度"><span id="total-time">0:00</span></div></div><div class="dock-extra"><button id="queue-button">☷ <span>播放队列</span></button><button id="expand-player">⤢</button></div></div>
+    <div class="mobile-tabs"><button class="active" data-view="home"><span>⌂</span>发现</button><button data-view="favorites"><span>♡</span>喜欢</button><button data-view="playlists"><span>▤</span>歌单</button><button id="mobile-room-open"><span>◎</span>一起听</button><button id="mobile-settings-tab"><span>⚙</span>设置</button></div>
+  </div>
+  <div class="modal-backdrop" id="settings-modal" hidden><section class="modal"><button class="modal-close" data-close="settings-modal">×</button><span class="eyebrow">连接你的音乐服务器</span><h2>连接设置</h2><p class="modal-desc">填入部署好的 musicdl-web 后端地址，例如 <code>https://你的服务.onrender.com</code></p><label class="field-label" for="server-url">后端地址</label><input class="text-field" id="server-url" type="url" placeholder="https://example.onrender.com" inputmode="url"><div class="modal-actions"><button class="button-quiet" id="test-connection">测试连接</button><button class="button-primary" id="save-server">保存并连接</button></div><p class="connection-help" id="connection-help">地址只保存在当前浏览器。首次连接可能需要等待 Render 服务唤醒。</p></section></div>
+  <div class="modal-backdrop" id="player-modal" hidden><section class="full-player"><button class="modal-close" data-close="player-modal">×</button><div class="large-art" id="large-art"><span>♫</span></div><div class="full-track"><div><small>正在播放</small><h2 id="full-title">还没有播放歌曲</h2><p id="full-artist">搜索一首歌开始播放</p></div><button class="like-button" id="full-like">♡</button></div><div class="full-progress"><span id="full-current">0:00</span><input id="full-seek" type="range" min="0" max="1000" value="0"><span id="full-total">0:00</span></div><div class="full-controls"><button id="full-prev">|‹</button><button class="play-button" id="full-play">▶</button><button id="full-next">›|</button></div><div class="lyric-box" id="lyric-box">歌词会显示在这里</div></section></div>
+  <div class="modal-backdrop" id="room-modal" hidden><section class="modal room-modal"><button class="modal-close" data-close="room-modal">×</button><span class="eyebrow">LISTEN TOGETHER</span><h2>一起听</h2><div class="room-profile"><label class="avatar-picker" for="avatar-input" id="avatar-preview"><span>＋</span></label><input id="avatar-input" type="file" accept="image/*" hidden><div><strong>设置你的房间头像</strong><small>从手机相册选择一张图片</small></div></div><label class="field-label" for="nickname">房间昵称</label><input class="text-field" id="nickname" maxlength="24" placeholder="给自己起个昵称"><div class="room-actions"><button class="button-primary" id="create-room">创建听歌房</button><div class="room-join"><input class="text-field" id="room-code" placeholder="输入朋友的房间码"><button class="button-quiet" id="join-room">加入</button></div></div><p class="connection-help">房间界面和头像选择已准备好。真正的双人联机、曲尾等待与双方加载后同步开播，需要后端增加实时房间服务；当前 musicdl-web API 尚不支持，因此暂不能跨设备同步。</p></section></div>
+  <div class="modal-backdrop" id="queue-modal" hidden><section class="modal queue-modal"><button class="modal-close" data-close="queue-modal">×</button><span class="eyebrow">UP NEXT</span><h2>播放队列</h2><div id="queue-list"></div></section></div>
+  <div class="toast" id="toast" role="status"></div>
+  <audio id="audio" preload="metadata"></audio>
+  <script src="/static/app.js"></script>
+</body>
+</html>
